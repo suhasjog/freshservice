@@ -1,0 +1,6 @@
+{
+  "name": "FreshOps Analytics",
+  "description": "Freshservice ticketing insights with weekly, monthly, and quarterly drill-downs, weekly agent workload distribution, resolution time analysis, and capacity forecasting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

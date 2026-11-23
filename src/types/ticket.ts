@@ -1,0 +1,142 @@
+export type TicketPriority = 'Urgent' | 'High' | 'Medium' | 'Low';
+export type TicketStatus = 'Open' | 'Pending' | 'Resolved' | 'Closed';
+export type TicketType = 'Incident' | 'Service Request' | 'Problem' | 'Change';
+export type TicketSource = 'Portal' | 'Email' | 'Phone' | 'Slack' | 'Teams';
+export type Granularity = 'week' | 'month' | 'quarter';
+
+export interface TicketRecord {
+  id: number;
+  subject: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  type: TicketType;
+  category: string;
+  agent: string;
+  group: string;
+  source: TicketSource;
+  requester: string;
+  requesterEmail?: string | null;
+  createdAt: string; // ISO string
+  firstResponseAt: string | null;
+  resolvedAt: string | null;
+  dueBy: string;
+  firstResponseHours: number | null;
+  resolutionHours: number | null;
+  slaTargetHours: number;
+  slaBreached: boolean;
+  reopenedCount: number;
+}
+
+export interface PeriodBucket {
+  key: string; // e.g. '2026-W47', '2026-11', '2026-Q4'
+  label: string; // e.g. 'W47 (Nov 16)', 'Nov 2026', 'Q4 2026'
+  startDate: string;
+  endDate: string;
+  createdCount: number;
+  resolvedCount: number;
+  openBacklogCount: number;
+  slaCompliantCount: number;
+  slaBreachedCount: number;
+  slaCompliancePct: number;
+  medianResolutionHours: number;
+  p90ResolutionHours: number;
+  meanResolutionHours: number;
+  medianFirstResponseMinutes: number;
+  reopenedCount: number;
+  tickets: TicketRecord[];
+}
+
+export interface CategoryBreakdown {
+  category: string;
+  count: number;
+  resolvedCount: number;
+  sharePct: number;
+  medianResolutionHours: number;
+  slaBreachedCount: number;
+  slaCompliancePct: number;
+}
+
+export interface PriorityBreakdown {
+  priority: TicketPriority;
+  count: number;
+  resolvedCount: number;
+  slaTargetHours: number;
+  medianResolutionHours: number;
+  p90ResolutionHours: number;
+  slaCompliancePct: number;
+  breachedCount: number;
+}
+
+export interface AgentWeekCell {
+  weekKey: string;
+  weekLabel: string;
+  totalAssigned: number;
+  resolvedInSla: number;
+  resolvedBreached: number;
+  stillOpen: number;
+  weightedEffort: number;
+  medianResolutionHours: number;
+  medianFirstResponseMinutes: number;
+  utilizationPct: number;
+  tickets: TicketRecord[];
+}
+
+export interface AgentProfile {
+  agent: string;
+  group: string;
+  weeklyCapacityTarget: number;
+  totalTickets: number;
+  avgWeeklyTickets: number;
+  overallSlaPct: number;
+  medianResolutionHours: number;
+  weeks: Record<string, AgentWeekCell>;
+}
+
+export interface ForecastPoint {
+  weekKey: string;
+  weekLabel: string;
+  isForecast: boolean;
+  actualVolume: number | null;
+  forecastVolume: number;
+  lower80Volume: number;
+  upper80Volume: number;
+  lower90Volume: number;
+  upper90Volume: number;
+  projectedMeanResHours: number;
+  projectedAgentHoursDemand: number;
+  upper90AgentHoursDemand: number;
+  teamCapacityHours: number;
+  deficitHours: number;
+  recommendedAgents: number;
+}
+
+export interface ResourcePlanConfig {
+  horizonWeeks: number;
+  expectedGrowthPct: number;
+  activeAgents: number;
+  productiveHoursPerAgent: number;
+  automationDeflectionPct: number;
+  avgHandleHoursPerTicket: number;
+}
+
+export interface ActionableInsight {
+  id: string;
+  severity: 'warning' | 'critical' | 'positive';
+  title: string;
+  detail: string;
+  metricLabel: string;
+  filterPatch: {
+    priority?: TicketPriority | 'All';
+    category?: string;
+    periodKey?: string;
+    slaOnly?: 'all' | 'breached';
+  };
+}
+
+export interface DataSourceMeta {
+  kind: 'sample' | 'csv' | 'freshservice_api';
+  label: string;
+  syncedAt: string;
+  ticketCount: number;
+  domain?: string;
+}
