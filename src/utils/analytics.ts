@@ -2,6 +2,7 @@ import type {
   ActionableInsight,
   AgentProfile,
   AgentWeekCell,
+  AnomalySensitivity,
   CategoryBreakdown,
   ForecastPoint,
   Granularity,
@@ -10,6 +11,7 @@ import type {
   ResourcePlanConfig,
   TicketPriority,
   TicketRecord,
+  VolumeAnomaly,
 } from '../types/ticket';
 
 export function percentile(values: number[], p: number): number {
@@ -602,4 +604,180 @@ export function generateActionableInsights(
   }
 
   return insights.slice(0, 3);
+}
+
+const CHANGE_PATTERN =
+  /\b(change|rollout|upgrade|migrat\w*|deploy\w*|maintenance|onboarding|offboarding|provisioning|deprovision\w*|bundle|license|patch|release|cert\w*|renew\w*|replacement|revocation|approval|transfer|workspace|new\s+hire|new\s+(?:field\s+)?employee|account\s+creation|access\s+request|permission\w*|setup|install\w*|configur\w*|delegation|freeze)\b/i;
+const INCIDENT_PATTERN =
+  /\b(outage|down|drop\w*|fail\w*|error|timeout|lag|latency|alert|crash|unresponsive|static|lock\w*|offline|breach|incident)\b/i;
+
+const ANOMALY_THRESHOLDS: Record<
+  AnomalySensitivity,
+  {zMin: number; spikeRatio: number; dipRatio: number; jumpPct: number; jumpZMin: number}
+> = {
+  sensitive: {zMin: 0.85, spikeRatio: 1.1, dipRatio: 0.88, jumpPct: 20, jumpZMin: 0.55},
+  standard: {zMin: 1.1, spikeRatio: 1.15, dipRatio: 0.84, jumpPct: 28, jumpZMin: 0.75},
+  strict: {zMin: 1.45, spikeRatio: 1.25, dipRatio: 0.75, jumpPct: 35, jumpZMin: 1.0},
+};
+
+export function detectPeriodAnomalies(
+  buckets: PeriodBucket[],
+  sensitivity: AnomalySensitivity = 'standard'
+): VolumeAnomaly[] {
+  if (buckets.length < 4) return [];
+
+  const counts = buckets.map((b) => b.createdCount);
+  const rawAvg = mean(counts);
+  if (rawAvg <= 0) return [];
+
+  const thresholds = ANOMALY_THRESHOLDS[sensitivity];
+
+  // Exclude an incomplete trailing period (< 45% of baseline) from baseline & dip false-positives
+  const hasPartialTail =
+    buckets.length >= 5 && buckets[buckets.length - 1].createdCount < rawAvg * 0.45;
+  const fullBuckets = hasPartialTail ? buckets.slice(0, -1) : buckets;
+  const fullCounts = fullBuckets.map((b) => b.createdCount);
+
+  const baselineAvg = mean(fullCounts);
+  const variance = mean(fullCounts.map((c) => (c - baselineAvg) ** 2));
+  const stdDev = Math.max(1.5, Math.sqrt(variance));
+
+  // Dataset-wide baselines for symmetric rate-lift attribution
+  const allTickets = fullBuckets.flatMap((b) => b.tickets);
+  const totalAll = Math.max(1, allTickets.length);
+  const baseUrgentHighRate =
+    allTickets.filter((t) => t.priority === 'Urgent' || t.priority === 'High').length / totalAll;
+  const baseChangeRate =
+    allTickets.filter((t) => t.type === 'Change' || t.type === 'Service Request').length / totalAll;
+  const baseIncidentRate =
+    allTickets.filter((t) => t.type === 'Incident' || t.type === 'Problem').length / totalAll;
+  const baseSlaCompliancePct = mean(fullBuckets.map((b) => b.slaCompliancePct));
+
+  const candidates: VolumeAnomaly[] = [];
+
+  fullBuckets.forEach((b, idx) => {
+    const zScore = (b.createdCount - baselineAvg) / stdDev;
+    const deviationPct = Number((((b.createdCount - baselineAvg) / baselineAvg) * 100).toFixed(0));
+    const prev = idx > 0 ? fullBuckets[idx - 1] : null;
+    const prevJumpPct =
+      prev && prev.createdCount > 0
+        ? ((b.createdCount - prev.createdCount) / prev.createdCount) * 100
+        : 0;
+
+    const isSpike =
+      (zScore >= thresholds.zMin && b.createdCount >= baselineAvg * thresholds.spikeRatio) ||
+      (prevJumpPct >= thresholds.jumpPct && zScore >= thresholds.jumpZMin);
+    const isDip = zScore <= -thresholds.zMin && b.createdCount <= baselineAvg * thresholds.dipRatio;
+
+    if (!isSpike && !isDip) return;
+
+    const direction = isSpike ? 'spike' : 'dip';
+    const bTotal = Math.max(1, b.tickets.length);
+
+    const highUrgentCount = b.tickets.filter(
+      (t) => t.priority === 'Urgent' || t.priority === 'High'
+    ).length;
+    const explicitChangeCount = b.tickets.filter((t) => t.type === 'Change').length;
+    const changeAndRequestCount = b.tickets.filter(
+      (t) => t.type === 'Change' || t.type === 'Service Request'
+    ).length;
+    const incidentTickets = b.tickets.filter(
+      (t) => t.type === 'Incident' || t.type === 'Problem'
+    );
+    const problemCount = b.tickets.filter((t) => t.type === 'Problem').length;
+
+    let changeKeywordHits = 0;
+    let incidentKeywordHits = 0;
+    for (const t of b.tickets) {
+      const text = `${t.subject} ${t.category}`;
+      if (CHANGE_PATTERN.test(text)) changeKeywordHits++;
+      if (INCIDENT_PATTERN.test(text)) incidentKeywordHits++;
+    }
+
+    const urgentHighLiftPct = (highUrgentCount / bTotal - baseUrgentHighRate) * 100;
+    const incidentShareLiftPct = (incidentTickets.length / bTotal - baseIncidentRate) * 100;
+    const changeShareLiftPct = (changeAndRequestCount / bTotal - baseChangeRate) * 100;
+    const slaDropPct = Math.max(0, baseSlaCompliancePct - b.slaCompliancePct);
+    const incidentKeywordPct = (incidentKeywordHits / bTotal) * 100;
+    const changeKeywordPct = (changeKeywordHits / bTotal) * 100;
+    const explicitChangePct = (explicitChangeCount / bTotal) * 100;
+
+    const topCats = buildCategoryBreakdowns(b.tickets);
+    const topCategory = topCats[0]?.category || 'General IT';
+
+    // Scale-invariant scoring comparing percentage lifts & keyword densities against dataset baselines
+    const incidentScore =
+      Math.max(0, urgentHighLiftPct) * 1.8 +
+      Math.max(0, incidentShareLiftPct) * 1.3 +
+      slaDropPct * 1.25 +
+      (b.slaCompliancePct < 75 ? (75 - b.slaCompliancePct) * 0.45 : 0) +
+      incidentKeywordPct * 0.8 +
+      (problemCount / bTotal) * 45;
+
+    const changeScore =
+      explicitChangePct * 2.5 +
+      Math.max(0, changeShareLiftPct) * 1.9 +
+      changeKeywordPct * 1.05 +
+      (changeAndRequestCount / bTotal >= 0.6 ? 12 : 0) +
+      (direction === 'dip' && b.slaCompliancePct >= baseSlaCompliancePct - 2 && urgentHighLiftPct <= 2
+        ? 14
+        : 0);
+
+    const cause =
+      (explicitChangeCount >= 2 && explicitChangeCount / bTotal >= 0.12) || changeScore > incidentScore
+        ? 'planned_change'
+        : 'high_impact_incident';
+
+    const causeLabel =
+      cause === 'planned_change' ? 'Planned Change' : 'High-Impact Incident';
+    const signPrefix = deviationPct >= 0 ? `+${deviationPct}%` : `${deviationPct}%`;
+    const shortTag = `${signPrefix} · ${cause === 'planned_change' ? 'Change' : 'Incident'}`;
+
+    let contextSummary = '';
+    if (direction === 'spike') {
+      if (cause === 'planned_change') {
+        contextSummary = `${b.createdCount} tickets (${signPrefix} vs avg ${Math.round(
+          baselineAvg
+        )}): driven by ${changeAndRequestCount} Change/Service Requests led by ${topCategory}.`;
+      } else {
+        contextSummary = `${b.createdCount} tickets (${signPrefix} vs avg ${Math.round(
+          baselineAvg
+        )}): ${highUrgentCount} Urgent/High tickets & ${b.slaBreachedCount} SLA breaches (${b.slaCompliancePct}% SLA) in ${topCategory}.`;
+      }
+    } else {
+      if (cause === 'planned_change') {
+        contextSummary = `${b.createdCount} tickets (${signPrefix} vs avg ${Math.round(
+          baselineAvg
+        )}): change-freeze / post-rollout dip (${changeAndRequestCount} Change/Service Requests, ${b.slaCompliancePct}% SLA).`;
+      } else {
+        contextSummary = `${b.createdCount} tickets (${signPrefix} vs avg ${Math.round(
+          baselineAvg
+        )}): quiet incident window (${highUrgentCount} Urgent/High tickets, ${b.slaCompliancePct}% SLA).`;
+      }
+    }
+
+    candidates.push({
+      periodKey: b.key,
+      periodLabel: b.label,
+      direction,
+      cause,
+      causeLabel,
+      count: b.createdCount,
+      baselineAvg: Number(baselineAvg.toFixed(1)),
+      deviationPct,
+      zScore: Number(zScore.toFixed(2)),
+      shortTag,
+      contextSummary,
+      topCategory,
+      highUrgentCount,
+      changeAndRequestCount,
+      slaCompliancePct: b.slaCompliancePct,
+    });
+  });
+
+  // Keep up to 4 most statistically prominent anomalies, preserving chronological order
+  return candidates
+    .sort((a, b) => Math.abs(b.zScore) - Math.abs(a.zScore))
+    .slice(0, 4)
+    .sort((a, b) => a.periodKey.localeCompare(b.periodKey));
 }

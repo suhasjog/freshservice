@@ -140,3 +140,33 @@ export interface DataSourceMeta {
   ticketCount: number;
   domain?: string;
 }
+
+export type AnomalyDirection = 'spike' | 'dip';
+export type AnomalyCause = 'high_impact_incident' | 'planned_change';
+
+export interface VolumeAnomaly {
+  periodKey: string;
+  periodLabel: string;
+  direction: AnomalyDirection;
+  cause: AnomalyCause;
+  causeLabel: string; // e.g. 'High-Impact Incident' | 'Planned Change'
+  count: number;
+  baselineAvg: number;
+  deviationPct: number;
+  zScore: number;
+  shortTag: string; // compact SVG callout e.g. '+36% Incident'
+  contextSummary: string;
+  topCategory: string;
+  highUrgentCount: number;
+  changeAndRequestCount: number;
+  slaCompliancePct: number;
+}
+
+export type AnomalySensitivity = 'sensitive' | 'standard' | 'strict';
+
+export interface AppSettings {
+  anomalyDetectionEnabled: boolean;
+  anomalySensitivity: AnomalySensitivity;
+  criticalVolumeAlertEnabled: boolean;
+  criticalVolumeThreshold: number;
+}

@@ -6,9 +6,18 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --civic-navy: #0b2545;
+  --civic-navy-mid: #13315c;
+  --civic-crimson: #b91c1c;
+  --civic-gold: #d97706;
+  --civic-canvas: #f3f5f8;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--civic-canvas);
   }
 
   h1, h2, h3, h4, .font-display {

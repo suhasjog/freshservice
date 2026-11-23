@@ -1,9 +1,15 @@
 import React, {useMemo} from 'react';
-import {ArrowRight, ArrowUpRight, ArrowDownRight, Calendar, Filter} from 'lucide-react';
-import type {Granularity, PeriodBucket, TicketRecord} from '../../types/ticket';
+import {Activity, ArrowRight, ArrowUpRight, ArrowDownRight, Calendar, Filter} from 'lucide-react';
+import type {
+  AnomalySensitivity,
+  Granularity,
+  PeriodBucket,
+  TicketRecord,
+} from '../../types/ticket';
 import {
   buildCategoryBreakdowns,
   buildPriorityBreakdowns,
+  detectPeriodAnomalies,
   formatHours,
   generateActionableInsights,
 } from '../../utils/analytics';
@@ -17,6 +23,11 @@ interface OverviewViewProps {
   granularity: Granularity;
   activeScopeLabel: string;
   isInitialSyncing?: boolean;
+  anomalyDetectionEnabled: boolean;
+  anomalySensitivity: AnomalySensitivity;
+  criticalVolumeExceeded?: boolean;
+  criticalVolumeThreshold?: number;
+  onOpenSettings: () => void;
   onChangeGranularity: (g: Granularity) => void;
   selectedPeriodKey: string | null;
   onSelectPeriodKey: (key: string) => void;
@@ -34,6 +45,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   granularity,
   activeScopeLabel,
   isInitialSyncing = false,
+  anomalyDetectionEnabled,
+  anomalySensitivity,
+  criticalVolumeExceeded = false,
+  criticalVolumeThreshold,
+  onOpenSettings,
   onChangeGranularity,
   selectedPeriodKey,
   onSelectPeriodKey,
@@ -51,6 +67,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }, [buckets, activeBucket]);
 
   const insights = useMemo(() => generateActionableInsights(tickets, buckets), [tickets, buckets]);
+
+  const activeAnomaly = useMemo(() => {
+    if (!anomalyDetectionEnabled || !activeBucket) return null;
+    const visibleBuckets = granularity === 'week' ? buckets.slice(-16) : buckets;
+    return (
+      detectPeriodAnomalies(visibleBuckets, anomalySensitivity).find(
+        (a) => a.periodKey === activeBucket.key
+      ) ?? null
+    );
+  }, [anomalyDetectionEnabled, anomalySensitivity, activeBucket, buckets, granularity]);
 
   const drillCategories = useMemo(
     () => (activeBucket ? buildCategoryBreakdowns(activeBucket.tickets) : []),
@@ -102,6 +128,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         tickets={tickets}
         buckets={buckets}
         granularity={granularity}
+        criticalVolumeExceeded={criticalVolumeExceeded}
+        criticalVolumeThreshold={criticalVolumeThreshold}
         onDrillToExplorer={onDrillToExplorer}
       />
 
@@ -179,7 +207,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="Configure Anomaly Detection in Settings"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                anomalyDetectionEnabled
+                  ? 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <Activity className={`w-3.5 h-3.5 ${anomalyDetectionEnabled ? 'text-sky-700' : 'text-slate-400'}`} />
+              <span>
+                Anomaly Detection:{' '}
+                <span className="font-mono tabular-nums font-semibold">
+                  {anomalyDetectionEnabled ? 'On' : 'Off'}
+                </span>
+              </span>
+            </button>
+
             <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
               {(['week', 'month', 'quarter'] as Granularity[]).map((g) => (
                 <button
@@ -204,12 +251,38 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           granularity={granularity}
           selectedPeriodKey={activeBucket?.key ?? null}
           onSelectPeriod={onSelectPeriodKey}
+          anomalyDetectionEnabled={anomalyDetectionEnabled}
+          anomalySensitivity={anomalySensitivity}
+          onOpenSettings={onOpenSettings}
         />
       </div>
 
       {/* Period Drill-Down Breakdown */}
       {activeBucket && (
         <div className="bg-white border border-slate-200 rounded-xl p-6">
+          {activeAnomaly && (
+            <div
+              className={`mb-4 px-3.5 py-2.5 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                activeAnomaly.cause === 'high_impact_incident'
+                  ? 'bg-red-50 border-red-200 text-red-900'
+                  : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+              }`}
+            >
+              <div>
+                <span className="font-semibold">
+                  Detected Volume {activeAnomaly.direction === 'spike' ? 'Spike' : 'Dip'} ·{' '}
+                  {activeAnomaly.causeLabel}:
+                </span>{' '}
+                <span>{activeAnomaly.contextSummary}</span>
+              </div>
+              <span className="font-mono tabular-nums font-semibold">
+                {activeAnomaly.deviationPct >= 0
+                  ? `+${activeAnomaly.deviationPct}%`
+                  : `${activeAnomaly.deviationPct}%`}{' '}
+                vs avg
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200">
             <div>
               <div className="flex items-center gap-2 text-xs text-slate-500">

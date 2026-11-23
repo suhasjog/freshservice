@@ -6,6 +6,7 @@ import {
   buildForecastSeries,
   buildPriorityBreakdowns,
   buildResolutionHistogram,
+  detectPeriodAnomalies,
   formatHours,
 } from '../../utils/analytics';
 import {ForecastPlannerChart} from '../charts/ForecastPlannerChart';
@@ -47,6 +48,11 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
   const forecast = useMemo(
     () => buildForecastSeries(weeklyBuckets, planConfig),
     [weeklyBuckets, planConfig]
+  );
+
+  const historicalAnomalies = useMemo(
+    () => detectPeriodAnomalies(weeklyBuckets),
+    [weeklyBuckets]
   );
 
   const futurePoints = useMemo(
@@ -246,7 +252,11 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
           </div>
         </div>
 
-        <ForecastPlannerChart series={forecast.series} mode={forecastChartMode} />
+        <ForecastPlannerChart
+          series={forecast.series}
+          mode={forecastChartMode}
+          anomalies={historicalAnomalies}
+        />
 
         {/* Weekly Forecast Table */}
         <div className="mt-6 pt-5 border-t border-slate-200 overflow-x-auto">

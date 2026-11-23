@@ -1,10 +1,12 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Pin,
   PinOff,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -141,6 +143,8 @@ interface PinnedMetricsGridProps {
   tickets: TicketRecord[];
   buckets: PeriodBucket[];
   granularity: Granularity;
+  criticalVolumeExceeded?: boolean;
+  criticalVolumeThreshold?: number;
   onDrillToExplorer: (filters: {
     periodKey?: string;
     category?: string;
@@ -153,10 +157,15 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   tickets,
   buckets,
   granularity,
+  criticalVolumeExceeded = false,
+  criticalVolumeThreshold,
   onDrillToExplorer,
 }) => {
   const [pinnedIds, setPinnedIds] = useState<MetricWidgetId[]>(loadSavedMetrics);
   const [isCustomizing, setIsCustomizing] = useState(false);
+  const [metricSearch, setMetricSearch] = useState('');
+  const [metricGroupFilter, setMetricGroupFilter] = useState<'All' | MetricDefinition['group']>('All');
+  const [catalogPinFilter, setCatalogPinFilter] = useState<'all' | 'pinned' | 'unpinned'>('all');
 
   useEffect(() => {
     try {
@@ -265,22 +274,88 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
     setPinnedIds(DEFAULT_PINNED_METRICS);
   };
 
+  const catalogById = useMemo(() => {
+    const map = new Map<MetricWidgetId, MetricDefinition>();
+    for (const m of METRIC_CATALOG) map.set(m.id, m);
+    return map;
+  }, []);
+
+  const hasMetricFilter = metricSearch.trim() !== '' || metricGroupFilter !== 'All';
+
+  const visiblePinnedIds = useMemo(() => {
+    const q = metricSearch.trim().toLowerCase();
+    return pinnedIds.filter((id) => {
+      const def = catalogById.get(id);
+      if (!def) return false;
+      if (metricGroupFilter !== 'All' && def.group !== metricGroupFilter) return false;
+      if (
+        q &&
+        !def.title.toLowerCase().includes(q) &&
+        !def.description.toLowerCase().includes(q) &&
+        !def.group.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [pinnedIds, catalogById, metricSearch, metricGroupFilter]);
+
+  const filteredCatalogMetrics = useMemo(() => {
+    const q = metricSearch.trim().toLowerCase();
+    return METRIC_CATALOG.filter((m) => {
+      const isPinned = pinnedIds.includes(m.id);
+      if (catalogPinFilter === 'pinned' && !isPinned) return false;
+      if (catalogPinFilter === 'unpinned' && isPinned) return false;
+      if (metricGroupFilter !== 'All' && m.group !== metricGroupFilter) return false;
+      if (
+        q &&
+        !m.title.toLowerCase().includes(q) &&
+        !m.description.toLowerCase().includes(q) &&
+        !m.group.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [pinnedIds, catalogPinFilter, metricGroupFilter, metricSearch]);
+
+  const clearMetricFilters = () => {
+    setMetricSearch('');
+    setMetricGroupFilter('All');
+    setCatalogPinFilter('all');
+  };
+
   const renderCardBody = (id: MetricWidgetId) => {
     switch (id) {
       case 'ticket_volume':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Ticket Volume & Clearance</div>
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+              <span>Ticket Volume & Clearance</span>
+              {criticalVolumeExceeded && (
+                <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              )}
+            </div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 font-mono tabular-nums">
+              <span
+                className={`text-2xl font-display font-semibold font-mono tabular-nums ${
+                  criticalVolumeExceeded ? 'text-red-700' : 'text-slate-900'
+                }`}
+              >
                 {computed.total}
               </span>
               <span className="text-xs font-mono tabular-nums text-emerald-700 font-medium">
                 {computed.clearancePct}% resolved
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
-              {computed.resolvedCount} closed · avg {computed.avgPeriodVol}/{granularity}
+            <div
+              className={`mt-2 text-xs font-mono tabular-nums ${
+                criticalVolumeExceeded ? 'text-red-700 font-medium' : 'text-slate-500'
+              }`}
+            >
+              {criticalVolumeExceeded && criticalVolumeThreshold
+                ? `Exceeds critical limit (${criticalVolumeThreshold})`
+                : `${computed.resolvedCount} closed · avg ${computed.avgPeriodVol}/${granularity}`}
             </div>
           </>
         );
@@ -550,10 +625,60 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             Pinned Metrics
           </span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums">{pinnedIds.length} active</span>
+          <span className="font-mono tabular-nums">
+            {hasMetricFilter
+              ? `${visiblePinnedIds.length} of ${pinnedIds.length} shown`
+              : `${pinnedIds.length} active`}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={metricSearch}
+              onChange={(e) => setMetricSearch(e.target.value)}
+              placeholder="Filter metrics..."
+              aria-label="Filter metrics by name or keyword"
+              className="w-44 pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+            />
+            {metricSearch && (
+              <button
+                type="button"
+                onClick={() => setMetricSearch('')}
+                aria-label="Clear metric search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label="Filter metrics by category"
+            value={metricGroupFilter}
+            onChange={(e) =>
+              setMetricGroupFilter(e.target.value as 'All' | MetricDefinition['group'])
+            }
+            className="text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            <option value="All">All Metric Groups</option>
+            <option value="Throughput">Throughput</option>
+            <option value="SLA & Speed">SLA & Speed</option>
+            <option value="Categories & Quality">Categories & Quality</option>
+          </select>
+
+          {hasMetricFilter && (
+            <button
+              type="button"
+              onClick={clearMetricFilters}
+              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+
           {!isDefaultOrder && (
             <button
               type="button"
@@ -582,13 +707,13 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       {/* Inline Metric Catalog Picker */}
       {isCustomizing && (
         <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between gap-4 pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-slate-100">
             <div>
               <h3 className="text-sm font-display font-semibold text-slate-900">
                 Pin or Unpin Overview Metrics
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Select metrics to display on your Overview board. Preferences are saved automatically in this browser.
+                Filter and select metrics to display on your Overview board. Preferences are saved automatically in this browser.
               </p>
             </div>
             <button
@@ -601,98 +726,185 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {METRIC_CATALOG.map((metric) => {
-              const isPinned = pinnedIds.includes(metric.id);
-              const disableUnpin = isPinned && pinnedIds.length <= 1;
-
-              return (
-                <div
-                  key={metric.id}
-                  className={`flex items-start justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
-                    isPinned ? 'border-sky-200 bg-sky-50/40' : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs text-slate-400 font-medium">{metric.group}</div>
-                    <div className="text-sm font-medium text-slate-900 mt-0.5">{metric.title}</div>
-                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                      {metric.description}
-                    </p>
-                  </div>
+          {/* Catalog Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['All', 'Throughput', 'SLA & Speed', 'Categories & Quality'] as const).map(
+                (group) => (
                   <button
+                    key={group}
                     type="button"
-                    disabled={disableUnpin}
-                    onClick={() => togglePin(metric.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 ${
-                      isPinned
-                        ? 'bg-sky-700 text-white border-sky-700 hover:bg-sky-800'
-                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    onClick={() => setMetricGroupFilter(group)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                      metricGroupFilter === group
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    {isPinned ? (
-                      <>
-                        <PinOff className="w-3 h-3" />
-                        Pinned
-                      </>
-                    ) : (
-                      <>
-                        <Pin className="w-3 h-3" />
-                        Pin
-                      </>
-                    )}
+                    {group}
                   </button>
-                </div>
-              );
-            })}
+                )
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex border border-slate-200 rounded-lg overflow-hidden text-xs">
+                {(
+                  [
+                    {id: 'all', label: `All (${METRIC_CATALOG.length})`},
+                    {id: 'pinned', label: `Pinned (${pinnedIds.length})`},
+                    {
+                      id: 'unpinned',
+                      label: `Unpinned (${METRIC_CATALOG.length - pinnedIds.length})`,
+                    },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setCatalogPinFilter(tab.id)}
+                    className={`px-2.5 py-1 font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      catalogPinFilter === tab.id
+                        ? 'bg-sky-700 text-white'
+                        : 'bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-xs font-mono tabular-nums text-slate-500">
+                {filteredCatalogMetrics.length} shown
+              </span>
+            </div>
           </div>
+
+          {filteredCatalogMetrics.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {filteredCatalogMetrics.map((metric) => {
+                const isPinned = pinnedIds.includes(metric.id);
+                const disableUnpin = isPinned && pinnedIds.length <= 1;
+
+                return (
+                  <div
+                    key={metric.id}
+                    className={`flex items-start justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
+                      isPinned ? 'border-sky-200 bg-sky-50/40' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs text-slate-400 font-medium">{metric.group}</div>
+                      <div className="text-sm font-medium text-slate-900 mt-0.5">{metric.title}</div>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                        {metric.description}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={disableUnpin}
+                      onClick={() => togglePin(metric.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 ${
+                        isPinned
+                          ? 'bg-sky-700 text-white border-sky-700 hover:bg-sky-800'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {isPinned ? (
+                        <>
+                          <PinOff className="w-3 h-3" />
+                          Pinned
+                        </>
+                      ) : (
+                        <>
+                          <Pin className="w-3 h-3" />
+                          Pin
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg space-y-2">
+              <div>No metrics match the active search or category filter.</div>
+              <button
+                type="button"
+                onClick={clearMetricFilters}
+                className="text-sky-700 font-medium hover:underline cursor-pointer"
+              >
+                Reset metric filters
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {/* Pinned Metric Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {pinnedIds.map((id, idx) => (
-          <div
-            key={id}
-            className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between"
-          >
-            <div>{renderCardBody(id)}</div>
+      {visiblePinnedIds.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {visiblePinnedIds.map((id) => {
+            const actualIdx = pinnedIds.indexOf(id);
+            const isVolumeAlertCard = id === 'ticket_volume' && criticalVolumeExceeded;
+            return (
+              <div
+                key={id}
+                className={`rounded-xl p-5 flex flex-col justify-between border ${
+                  isVolumeAlertCard
+                    ? 'bg-red-50/45 border-red-300'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <div>{renderCardBody(id)}</div>
 
-            {isCustomizing && (
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => moveWidget(id, -1)}
-                    aria-label="Move metric left"
-                    className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === pinnedIds.length - 1}
-                    onClick={() => moveWidget(id, 1)}
-                    aria-label="Move metric right"
-                    className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
-                  >
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  disabled={pinnedIds.length <= 1}
-                  onClick={() => togglePin(id)}
-                  className="text-xs font-medium text-red-700 hover:underline disabled:opacity-40 cursor-pointer"
-                >
-                  Unpin
-                </button>
+                {isCustomizing && (
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={actualIdx <= 0}
+                        onClick={() => moveWidget(id, -1)}
+                        aria-label="Move metric left"
+                        className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actualIdx >= pinnedIds.length - 1}
+                        onClick={() => moveWidget(id, 1)}
+                        aria-label="Move metric right"
+                        className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={pinnedIds.length <= 1}
+                      onClick={() => togglePin(id)}
+                      className="text-xs font-medium text-red-700 hover:underline disabled:opacity-40 cursor-pointer"
+                    >
+                      Unpin
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        ))}
-      </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500 space-y-2">
+          <div>No pinned metrics match the active metric filter.</div>
+          <button
+            type="button"
+            onClick={clearMetricFilters}
+            className="text-sky-700 font-medium hover:underline cursor-pointer"
+          >
+            Clear metric filter
+          </button>
+        </div>
+      )}
     </section>
   );
 };
