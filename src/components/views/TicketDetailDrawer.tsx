@@ -13,23 +13,23 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/35 flex justify-end"
+      className="fixed inset-0 z-50 bg-slate-900/35 dark:bg-slate-950/75 flex justify-end"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`Ticket #${ticket.id} details`}
     >
       <div
-        className="w-full max-w-md bg-white h-full border-l border-slate-200 p-6 overflow-y-auto flex flex-col justify-between"
+        className="w-full max-w-md bg-white dark:bg-[#0F1B2E] h-full border-l border-slate-200 dark:border-slate-800 p-6 overflow-y-auto flex flex-col justify-between shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-6">
-          <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
+          <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <div className="text-xs font-mono tabular-nums text-slate-500">
+              <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 Freshservice Ticket #{ticket.id} · {ticket.type}
               </div>
-              <h2 className="mt-1 text-base font-display font-semibold text-slate-900 leading-snug">
+              <h2 className="mt-1 text-base font-display font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                 {ticket.subject}
               </h2>
             </div>
@@ -37,7 +37,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
               type="button"
               onClick={onClose}
               aria-label="Close ticket drawer"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -45,93 +45,93 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
 
           <div className="grid grid-cols-2 gap-4 text-xs">
             <div>
-              <div className="text-slate-500">Status</div>
-              <div className="mt-1 font-semibold text-slate-900">{ticket.status}</div>
+              <div className="text-slate-500 dark:text-slate-400">Status</div>
+              <div className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{ticket.status}</div>
             </div>
             <div>
-              <div className="text-slate-500">Priority</div>
+              <div className="text-slate-500 dark:text-slate-400">Priority</div>
               <div
                 className={`mt-1 font-semibold ${
                   ticket.priority === 'Urgent'
-                    ? 'text-red-700'
+                    ? 'text-red-700 dark:text-red-400'
                     : ticket.priority === 'High'
-                      ? 'text-amber-700'
-                      : 'text-slate-900'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-slate-900 dark:text-slate-100'
                 }`}
               >
                 {ticket.priority}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Assigned Agent</div>
-              <div className="mt-1 font-medium text-slate-900">{ticket.agent}</div>
+              <div className="text-slate-500 dark:text-slate-400">Assigned Agent</div>
+              <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{ticket.agent}</div>
             </div>
             <div>
-              <div className="text-slate-500">Support Group</div>
-              <div className="mt-1 font-medium text-slate-900">{ticket.group}</div>
+              <div className="text-slate-500 dark:text-slate-400">Support Group</div>
+              <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{ticket.group}</div>
             </div>
             <div>
-              <div className="text-slate-500">Category</div>
-              <div className="mt-1 font-medium text-slate-900">{ticket.category}</div>
+              <div className="text-slate-500 dark:text-slate-400">Category</div>
+              <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{ticket.category}</div>
             </div>
             <div>
-              <div className="text-slate-500">Channel</div>
-              <div className="mt-1 font-medium text-slate-900">{ticket.source}</div>
+              <div className="text-slate-500 dark:text-slate-400">Channel</div>
+              <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{ticket.source}</div>
             </div>
-            <div className="col-span-2 pt-2 border-t border-slate-100">
-              <div className="text-slate-500">Requester</div>
-              <div className="mt-1 font-semibold text-slate-900">{ticket.requester}</div>
+            <div className="col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="text-slate-500 dark:text-slate-400">Requester</div>
+              <div className="mt-1 font-semibold text-slate-900 dark:text-slate-100">{ticket.requester}</div>
               {ticket.requesterEmail && (
-                <div className="mt-0.5 text-slate-600">{ticket.requesterEmail}</div>
+                <div className="mt-0.5 text-slate-600 dark:text-slate-400">{ticket.requesterEmail}</div>
               )}
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-200 space-y-3 text-xs">
-            <h3 className="font-semibold text-slate-800">SLA & Timing Breakdown</h3>
-            <div className="flex justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-500">SLA Status</span>
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+            <h3 className="font-semibold text-slate-800 dark:text-slate-200">SLA & Timing Breakdown</h3>
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-500 dark:text-slate-400">SLA Status</span>
               <span
                 className={`font-semibold ${
-                  ticket.slaBreached ? 'text-red-700' : 'text-emerald-700'
+                  ticket.slaBreached ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {ticket.slaBreached ? 'Breached Target' : 'Within SLA Target'}
               </span>
             </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-500">Target Resolution Window</span>
-              <span className="font-mono tabular-nums text-slate-900">
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-500 dark:text-slate-400">Target Resolution Window</span>
+              <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {ticket.slaTargetHours}h
               </span>
             </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-500">Actual Resolution Time</span>
-              <span className="font-mono tabular-nums text-slate-900">
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-500 dark:text-slate-400">Actual Resolution Time</span>
+              <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {ticket.resolutionHours !== null ? formatHours(ticket.resolutionHours) : 'Open / Unresolved'}
               </span>
             </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-500">First Response Time</span>
-              <span className="font-mono tabular-nums text-slate-900">
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-500 dark:text-slate-400">First Response Time</span>
+              <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {ticket.firstResponseHours !== null ? formatHours(ticket.firstResponseHours) : 'Pending'}
               </span>
             </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-500">Created At</span>
-              <span className="font-mono tabular-nums text-slate-700">
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-500 dark:text-slate-400">Created At</span>
+              <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                 {new Date(ticket.createdAt).toLocaleString()}
               </span>
             </div>
-            <div className="flex justify-between py-1.5 border-b border-slate-100">
-              <span className="text-slate-500">Due By</span>
-              <span className="font-mono tabular-nums text-slate-700">
+            <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-500 dark:text-slate-400">Due By</span>
+              <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                 {new Date(ticket.dueBy).toLocaleString()}
               </span>
             </div>
             <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Resolved At</span>
-              <span className="font-mono tabular-nums text-slate-700">
+              <span className="text-slate-500 dark:text-slate-400">Resolved At</span>
+              <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                 {ticket.resolvedAt ? new Date(ticket.resolvedAt).toLocaleString() : '—'}
               </span>
             </div>
@@ -141,7 +141,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
         <button
           type="button"
           onClick={onClose}
-          className="mt-6 w-full py-2 px-4 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+          className="mt-6 w-full py-2 px-4 text-xs font-medium bg-slate-900 dark:bg-sky-600 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-sky-500 transition-colors cursor-pointer"
         >
           Close Inspector
         </button>

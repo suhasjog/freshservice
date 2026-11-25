@@ -160,24 +160,34 @@ function pickWeighted<T extends {weight: number}>(items: T[], r: () => number): 
 export function generateSampleFreshserviceTickets(): TicketRecord[] {
   const rng = createRng(20261123);
   const tickets: TicketRecord[] = [];
-  // 26-week window ending Sunday Nov 22, 2026 (reference now: Nov 23, 2026 08:21)
-  const referenceNow = new Date('2026-11-23T08:20:00-08:00').getTime();
-  const startMonday = new Date('2026-05-25T08:00:00-07:00').getTime();
-  const totalWeeks = 26;
-  let ticketId = 14201;
+  // 52 full prior weeks + active Current Week (W48, Mon Nov 23 – Tue Nov 24, 2026)
+  // Covers 53 ISO weeks, 13 calendar months (Nov 2025 – Nov 2026), and 5 quarters (Q4 2025 – Q4 2026)
+  const referenceNow = new Date('2026-11-24T13:15:00-08:00').getTime();
+  const startMonday = new Date('2025-11-24T08:00:00-08:00').getTime();
+  const totalWeeks = 53;
+  let ticketId = 13501;
 
   for (let weekIdx = 0; weekIdx < totalWeeks; weekIdx++) {
-    // Gradual upward ticket volume trend + Q3 back-to-school / Q4 onboarding wave
-    const trendBase = 23 + weekIdx * 0.48;
-    const seasonalWave = Math.sin((weekIdx / totalWeeks) * Math.PI * 2.2) * 3.2;
-    const surgeBoost = weekIdx === 13 || weekIdx === 21 || weekIdx === 24 ? 7 : 0;
-    const weekCount = Math.max(16, Math.round(trendBase + seasonalWave + surgeBoost + (rng() - 0.5) * 4));
+    const isCurrentPartialWeek = weekIdx === totalWeeks - 1;
+    // Gradual upward ticket volume trend + seasonal winter/Q3/Q4 onboarding waves
+    const trendBase = 20 + weekIdx * 0.28;
+    const seasonalWave = Math.sin((weekIdx / totalWeeks) * Math.PI * 3.2) * 3.4;
+    const surgeBoost =
+      weekIdx === 8 || weekIdx === 21 || weekIdx === 39 || weekIdx === 47 || weekIdx === 50 ? 7 : 0;
+    const rawWeekCount = Math.max(
+      15,
+      Math.round(trendBase + seasonalWave + surgeBoost + (rng() - 0.5) * 4)
+    );
+    const weekCount = isCurrentPartialWeek ? Math.max(14, Math.round(rawWeekCount * 0.58)) : rawWeekCount;
 
     for (let i = 0; i < weekCount; i++) {
       // Skew arrivals toward Mon-Wed (day offsets 0..4, light weekend traffic)
       const dayRoll = rng();
-      const dayOffset =
-        dayRoll < 0.27
+      const dayOffset = isCurrentPartialWeek
+        ? dayRoll < 0.62
+          ? 0
+          : 1
+        : dayRoll < 0.27
           ? 0
           : dayRoll < 0.51
             ? 1
@@ -191,7 +201,7 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
                     ? 5
                     : 6;
 
-      const hourOffset = 8 + Math.floor(rng() * 9); // 8am - 5pm
+      const hourOffset = isCurrentPartialWeek && dayOffset === 1 ? 8 + Math.floor(rng() * 5) : 8 + Math.floor(rng() * 9);
       const minuteOffset = Math.floor(rng() * 60);
       const createdMs =
         startMonday +
@@ -214,9 +224,9 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
       const adjustedAgents = AGENTS.map((a) => ({
         ...a,
         weight:
-          a.name === 'Maya Lin' && weekIdx >= 18
+          a.name === 'Maya Lin' && weekIdx >= totalWeeks - 8
             ? a.weight * 1.24
-            : a.name === 'Sam Patel' && weekIdx >= 18
+            : a.name === 'Sam Patel' && weekIdx >= totalWeeks - 8
               ? a.weight * 0.82
               : a.weight,
       }));
@@ -227,7 +237,7 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
         priority === 'Urgent' ? 0.28 : priority === 'High' ? 0.52 : priority === 'Medium' ? 1.0 : 1.75;
 
       // Occasional tail / Network-VPN slowdown in recent weeks for clear actionable insights
-      const vpnFriction = cat.name === 'Network & VPN' && weekIdx >= 19 ? 1.55 : 1.0;
+      const vpnFriction = cat.name === 'Network & VPN' && weekIdx >= totalWeeks - 7 ? 1.55 : 1.0;
       const logNormalNoise = Math.exp((rng() - 0.35) * 0.95);
       const rawResHours = Math.max(
         0.35,
@@ -239,10 +249,10 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
       let status: TicketStatus = 'Closed';
       let resolvedMs: number | null = createdMs + rawResHours * 3600_000;
 
-      if (resolvedMs > referenceNow || (weekIdx >= 24 && rng() < 0.34)) {
+      if (resolvedMs > referenceNow || (weekIdx >= totalWeeks - 2 && rng() < 0.34)) {
         status = rng() < 0.35 ? 'Pending' : 'Open';
         resolvedMs = null;
-      } else if (weekIdx >= 22 && rng() < 0.28) {
+      } else if (weekIdx >= totalWeeks - 4 && rng() < 0.28) {
         status = 'Resolved';
       }
 

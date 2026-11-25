@@ -5,7 +5,8 @@ import type {
   PeriodBucket,
   VolumeAnomaly,
 } from '../../types/ticket';
-import {detectPeriodAnomalies, formatHours} from '../../utils/analytics';
+import {detectPeriodAnomalies, formatHours, slicePeriodWindow} from '../../utils/analytics';
+import {getDefaultWindowSize} from '../ui/PeriodWindowControl';
 
 interface PeriodVolumeChartProps {
   buckets: PeriodBucket[];
@@ -14,6 +15,9 @@ interface PeriodVolumeChartProps {
   onSelectPeriod: (periodKey: string) => void;
   anomalyDetectionEnabled?: boolean;
   anomalySensitivity?: AnomalySensitivity;
+  comparePreviousPeriod?: boolean;
+  windowSize?: number;
+  windowOffset?: number;
   onOpenSettings?: () => void;
 }
 
@@ -24,15 +28,27 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
   onSelectPeriod,
   anomalyDetectionEnabled = true,
   anomalySensitivity = 'standard',
+  comparePreviousPeriod = false,
+  windowSize,
+  windowOffset = 0,
   onOpenSettings,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [showAnnotations, setShowAnnotations] = useState<boolean>(true);
 
-  // Show up to 16 most recent weeks, or all months/quarters
-  const visible = useMemo(
-    () => (granularity === 'week' ? buckets.slice(-16) : buckets),
-    [buckets, granularity]
+  const effectiveWindowSize = windowSize ?? getDefaultWindowSize(granularity);
+  const {visible, startIdx: visibleOffset} = useMemo(
+    () => slicePeriodWindow(buckets, effectiveWindowSize, windowOffset),
+    [buckets, effectiveWindowSize, windowOffset]
+  );
+
+  const prevBucketsForVisible = useMemo(
+    () =>
+      visible.map((_, i) => {
+        const globalIdx = visibleOffset + i;
+        return globalIdx > 0 ? buckets[globalIdx - 1] : null;
+      }),
+    [buckets, visible, visibleOffset]
   );
 
   const anomalies = useMemo(
@@ -63,10 +79,16 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
-  const maxCount = Math.max(10, ...visible.map((b) => Math.max(b.createdCount, b.resolvedCount)));
+  const maxCount = Math.max(
+    10,
+    ...visible.map((b, i) => {
+      const prev = comparePreviousPeriod ? prevBucketsForVisible[i] : null;
+      return Math.max(b.createdCount, b.resolvedCount, prev ? prev.createdCount : 0);
+    })
+  );
   const yMax = Math.ceil(maxCount / 5) * 5;
   const stepX = plotW / visible.length;
-  const barWidth = Math.min(20, Math.max(7, stepX * 0.34));
+  const barWidth = Math.min(20, Math.max(3.5, stepX * 0.34));
 
   const yForCount = (val: number) => padTop + plotH - (val / yMax) * plotH;
   const yForSla = (pct: number) =>
@@ -79,6 +101,27 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
       return `${cx},${cy}`;
     })
     .join(' ');
+
+  const prevPointNodes = comparePreviousPeriod
+    ? visible
+        .map((b, i) => {
+          const prev = prevBucketsForVisible[i];
+          if (!prev) return null;
+          const cx = padLeft + stepX * i + stepX / 2;
+          return {
+            key: b.key,
+            idx: i,
+            cx,
+            createdY: yForCount(prev.createdCount),
+            slaY: yForSla(prev.slaCompliancePct),
+            prev,
+          };
+        })
+        .filter((node): node is NonNullable<typeof node> => node !== null)
+    : [];
+
+  const prevCreatedPoints = prevPointNodes.map((n) => `${n.cx},${n.createdY}`).join(' ');
+  const prevSlaPoints = prevPointNodes.map((n) => `${n.cx},${n.slaY}`).join(' ');
 
   const baselineAvg = anomalies[0]?.baselineAvg ?? null;
 
@@ -119,32 +162,66 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
   }
 
   const hovered = hoveredIdx !== null ? visible[hoveredIdx] : null;
+  const hoveredPrev =
+    hoveredIdx !== null && comparePreviousPeriod ? prevBucketsForVisible[hoveredIdx] : null;
   const hoveredAnomaly = hovered ? anomalyByKey.get(hovered.key) || null : null;
 
   return (
     <div className="relative select-none space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-sky-700 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-sky-700 dark:bg-sky-500 inline-block" />
             Created
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-500 inline-block" />
             Resolved
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-0.5 bg-amber-600 inline-block" />
+            <span className="w-4 h-0.5 bg-amber-600 dark:bg-amber-400 inline-block" />
             SLA % (right axis)
           </span>
+          {comparePreviousPeriod && prevPointNodes.length > 0 && (
+            <>
+              <span className="inline-flex items-center gap-1.5 text-[#0B2545] dark:text-sky-200 font-medium">
+                <svg width="18" height="6" viewBox="0 0 18 6" aria-hidden="true">
+                  <line
+                    x1="0"
+                    y1="3"
+                    x2="18"
+                    y2="3"
+                    className="stroke-[#0B2545] dark:stroke-sky-200"
+                    strokeWidth="2"
+                    strokeDasharray="4 3"
+                  />
+                </svg>
+                Prev Period Created
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+                <svg width="18" height="6" viewBox="0 0 18 6" aria-hidden="true">
+                  <line
+                    x1="0"
+                    y1="3"
+                    x2="18"
+                    y2="3"
+                    stroke="#D97706"
+                    strokeWidth="1.75"
+                    strokeDasharray="3 2.5"
+                  />
+                </svg>
+                Prev Period SLA %
+              </span>
+            </>
+          )}
           {anomalyDetectionEnabled && anomalies.length > 0 && (
             <>
-              <span className="inline-flex items-center gap-1.5 text-red-700">
-                <span className="w-2.5 h-2.5 rounded-xs bg-red-600 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400">
+                <span className="w-2.5 h-2.5 rounded-xs bg-red-600 dark:bg-red-500 inline-block" />
                 High-Impact Incident
               </span>
-              <span className="inline-flex items-center gap-1.5 text-indigo-700">
-                <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
+                <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600 dark:bg-indigo-400 inline-block" />
                 Planned Change
               </span>
             </>
@@ -158,8 +235,8 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
               onClick={() => setShowAnnotations((prev) => !prev)}
               className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                 showAnnotations
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-slate-900 dark:bg-slate-700 text-white border-slate-900 dark:border-slate-600'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
               }`}
             >
               {showAnnotations ? `Hide Annotations (${anomalies.length})` : `Show Annotations (${anomalies.length})`}
@@ -169,12 +246,12 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="text-xs text-slate-500 hover:text-sky-700 underline underline-offset-2 cursor-pointer"
+              className="text-xs text-slate-500 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-400 underline underline-offset-2 cursor-pointer"
             >
               Anomaly Detection Off · Enable in Settings
             </button>
           )}
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
             Click any {granularity} column to drill down
           </span>
         </div>
@@ -188,12 +265,19 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
           const slaLabel = Math.round(50 + 50 * t);
           return (
             <g key={t}>
-              <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" strokeWidth="1" />
+              <line
+                x1={padLeft}
+                y1={y}
+                x2={width - padRight}
+                y2={y}
+                className="stroke-slate-200 dark:stroke-slate-800"
+                strokeWidth="1"
+              />
               <text
                 x={padLeft - 8}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
               >
                 {countLabel}
               </text>
@@ -201,7 +285,7 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 x={width - padRight + 8}
                 y={y + 4}
                 textAnchor="start"
-                className="fill-amber-700/75 text-[10px] font-mono tabular-nums"
+                className="fill-amber-700/75 dark:fill-amber-400/80 text-[10px] font-mono tabular-nums"
               >
                 {slaLabel}%
               </text>
@@ -220,12 +304,12 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
               stroke="#64748B"
               strokeWidth="1"
               strokeDasharray="3 3"
-              strokeOpacity="0.5"
+              strokeOpacity="0.55"
             />
             <text
               x={padLeft + 4}
               y={yForCount(baselineAvg) - 4}
-              className="fill-slate-500 text-[9px] font-mono tabular-nums"
+              className="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono tabular-nums"
             >
               Avg {Math.round(baselineAvg)}
             </text>
@@ -240,7 +324,7 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
           y2={yForSla(90)}
           stroke="#D97706"
           strokeDasharray="4 4"
-          strokeOpacity="0.45"
+          strokeOpacity={comparePreviousPeriod ? '0.28' : '0.45'}
         />
 
         {/* Period Bars */}
@@ -252,15 +336,20 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
             anomalyDetectionEnabled && showAnnotations ? anomalyByKey.get(b.key) : undefined;
           const createdH = (b.createdCount / yMax) * plotH;
           const resolvedH = (b.resolvedCount / yMax) * plotH;
+          const labelStride = Math.max(1, Math.ceil(visible.length / 12));
           const showLabel =
-            visible.length <= 10 || i % 2 === 0 || i === visible.length - 1 || isSelected || Boolean(anomaly);
+            visible.length <= 12 ||
+            i % labelStride === 0 ||
+            i === visible.length - 1 ||
+            isSelected ||
+            Boolean(anomaly);
 
           const createdBarColor = anomaly
             ? anomaly.cause === 'high_impact_incident'
               ? '#DC2626'
-              : '#4F46E5'
+              : '#6366F1'
             : isSelected
-              ? '#0369A1'
+              ? '#0284C7'
               : '#0F4C81';
 
           return (
@@ -278,16 +367,16 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 width={Math.max(10, stepX - 4)}
                 height={plotH}
                 rx={4}
-                fill={
+                className={
                   isSelected
-                    ? '#E0F2FE'
+                    ? 'fill-sky-100 dark:fill-sky-900/45'
                     : isHovered
-                      ? '#F1F5F9'
+                      ? 'fill-slate-100 dark:fill-slate-800/70'
                       : anomaly
                         ? anomaly.cause === 'high_impact_incident'
-                          ? '#FEF2F2'
-                          : '#EEF2FF'
-                        : 'transparent'
+                          ? 'fill-red-50 dark:fill-red-950/35'
+                          : 'fill-indigo-50 dark:fill-indigo-950/35'
+                        : 'fill-transparent'
                 }
                 opacity={isSelected ? 0.65 : isHovered ? 0.85 : anomaly ? 0.65 : 0}
               />
@@ -300,7 +389,7 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 height={Math.max(1, createdH)}
                 rx={2}
                 fill={createdBarColor}
-                opacity={isSelected || isHovered || !selectedPeriodKey || anomaly ? 1 : 0.72}
+                opacity={isSelected || isHovered || !selectedPeriodKey || anomaly ? 1 : 0.78}
               />
 
               {/* Resolved Bar */}
@@ -311,7 +400,7 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 height={Math.max(1, resolvedH)}
                 rx={2}
                 fill={isSelected ? '#15803D' : '#16A34A'}
-                opacity={isSelected || isHovered || !selectedPeriodKey ? 0.92 : 0.68}
+                opacity={isSelected || isHovered || !selectedPeriodKey ? 0.94 : 0.72}
               />
 
               {/* X-axis Label */}
@@ -322,12 +411,12 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                   textAnchor="middle"
                   className={`text-[10px] font-mono tabular-nums ${
                     isSelected
-                      ? 'fill-sky-800 font-semibold'
+                      ? 'fill-sky-800 dark:fill-sky-300 font-semibold'
                       : anomaly
                         ? anomaly.cause === 'high_impact_incident'
-                          ? 'fill-red-700 font-semibold'
-                          : 'fill-indigo-700 font-semibold'
-                        : 'fill-slate-500'
+                          ? 'fill-red-700 dark:fill-red-400 font-semibold'
+                          : 'fill-indigo-700 dark:fill-indigo-400 font-semibold'
+                        : 'fill-slate-500 dark:fill-slate-400'
                   }`}
                 >
                   {granularity === 'week' ? b.key.slice(5) : b.label}
@@ -362,19 +451,69 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
               cy={cy}
               r={isSelected || i === hoveredIdx ? 4.5 : 3}
               fill={b.slaCompliancePct < 90 ? '#DC2626' : '#D97706'}
-              stroke="#FFFFFF"
+              className="stroke-white dark:stroke-[#0F1B2E] pointer-events-none"
               strokeWidth="1.5"
-              className="pointer-events-none"
             />
           );
         })}
 
+        {/* Compare to Previous Period Dashed Overlays */}
+        {comparePreviousPeriod && prevPointNodes.length > 0 && (
+          <g className="pointer-events-none">
+            {prevPointNodes.length > 1 && (
+              <>
+                <polyline
+                  fill="none"
+                  className="stroke-[#0B2545] dark:stroke-sky-200"
+                  strokeWidth="2.2"
+                  strokeDasharray="6 4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={prevCreatedPoints}
+                />
+                <polyline
+                  fill="none"
+                  stroke="#D97706"
+                  strokeWidth="1.75"
+                  strokeDasharray="3 3"
+                  strokeOpacity="0.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={prevSlaPoints}
+                />
+              </>
+            )}
+            {prevPointNodes.map((n) => {
+              const isSelected = n.key === selectedPeriodKey;
+              const isHovered = n.idx === hoveredIdx;
+              return (
+                <g key={`prev-${n.key}`}>
+                  <circle
+                    cx={n.cx}
+                    cy={n.createdY}
+                    r={isSelected || isHovered ? 4.2 : 2.8}
+                    className="fill-white dark:fill-[#0F1B2E] stroke-[#0B2545] dark:stroke-sky-200"
+                    strokeWidth="1.75"
+                  />
+                  <circle
+                    cx={n.cx}
+                    cy={n.slaY}
+                    r={isSelected || isHovered ? 3.8 : 2.3}
+                    className="fill-white dark:fill-[#0F1B2E]"
+                    stroke="#D97706"
+                    strokeWidth="1.4"
+                    strokeOpacity="0.85"
+                  />
+                </g>
+              );
+            })}
+          </g>
+        )}
+
         {/* Visual Anomaly Callout Annotations */}
         {placedAnnotations.map(({anomaly, idx, anchorX, anchorY, labelX, labelY, boxWidth}) => {
           const isIncident = anomaly.cause === 'high_impact_incident';
-          const strokeColor = isIncident ? '#DC2626' : '#4F46E5';
-          const fillBg = isIncident ? '#FEF2F2' : '#EEF2FF';
-          const textColor = isIncident ? '#991B1B' : '#3730A3';
+          const strokeColor = isIncident ? '#DC2626' : '#6366F1';
           const boxHeight = 16;
           const stemStartY = Math.max(labelY + boxHeight / 2 + 1, labelY + 8);
           const markerY = Math.max(padTop + 4, anchorY - 5);
@@ -395,9 +534,8 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 stroke={strokeColor}
                 strokeWidth="1.2"
                 strokeDasharray="2.5 2"
-                strokeOpacity="0.8"
+                strokeOpacity="0.85"
               />
-              {/* Spike up-triangle or Dip down-triangle */}
               {anomaly.direction === 'spike' ? (
                 <polygon
                   points={`${anchorX},${markerY - 4} ${anchorX - 4},${markerY + 3} ${anchorX + 4},${markerY + 3}`}
@@ -415,7 +553,11 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 width={boxWidth}
                 height={boxHeight}
                 rx={4}
-                fill={fillBg}
+                className={
+                  isIncident
+                    ? 'fill-red-50 dark:fill-red-950'
+                    : 'fill-indigo-50 dark:fill-indigo-950'
+                }
                 stroke={strokeColor}
                 strokeWidth="1"
               />
@@ -423,8 +565,11 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 x={labelX}
                 y={labelY + 3.5}
                 textAnchor="middle"
-                fill={textColor}
-                className="text-[9.5px] font-semibold font-mono tabular-nums"
+                className={`text-[9.5px] font-semibold font-mono tabular-nums ${
+                  isIncident
+                    ? 'fill-red-800 dark:fill-red-200'
+                    : 'fill-indigo-800 dark:fill-indigo-200'
+                }`}
               >
                 {anomaly.shortTag}
               </text>
@@ -435,7 +580,7 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
 
       {/* Hover Detail Bar */}
       {hovered && (
-        <div className="px-3 py-2 bg-slate-900 text-slate-100 rounded-lg text-xs space-y-1">
+        <div className="px-3 py-2 bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-700 text-slate-100 rounded-lg text-xs space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="font-medium">
               {hovered.label}{' '}
@@ -451,6 +596,50 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
               <span>SLA: {hovered.slaCompliancePct}%</span>
             </div>
           </div>
+          {hoveredPrev && (
+            <div className="text-[11px] pt-1 border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-3 text-slate-300">
+              <span className="font-medium text-sky-300">
+                vs Previous {granularity} ({hoveredPrev.label})
+              </span>
+              <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
+                {(() => {
+                  const volDiff = hovered.createdCount - hoveredPrev.createdCount;
+                  const volPct =
+                    hoveredPrev.createdCount > 0
+                      ? Number(((volDiff / hoveredPrev.createdCount) * 100).toFixed(1))
+                      : null;
+                  const resDiff = hovered.resolvedCount - hoveredPrev.resolvedCount;
+                  const slaDiff = Number((hovered.slaCompliancePct - hoveredPrev.slaCompliancePct).toFixed(1));
+                  return (
+                    <>
+                      <span>
+                        Prev Created: {hoveredPrev.createdCount} (
+                        <span className={volDiff > 0 ? 'text-amber-300' : 'text-emerald-300'}>
+                          {volDiff >= 0 ? `+${volDiff}` : volDiff}
+                          {volPct !== null ? ` / ${volPct >= 0 ? `+${volPct}%` : `${volPct}%`}` : ''}
+                        </span>
+                        )
+                      </span>
+                      <span>
+                        Prev Resolved: {hoveredPrev.resolvedCount} (
+                        <span className={resDiff >= 0 ? 'text-emerald-300' : 'text-amber-300'}>
+                          {resDiff >= 0 ? `+${resDiff}` : resDiff}
+                        </span>
+                        )
+                      </span>
+                      <span>
+                        Prev SLA: {hoveredPrev.slaCompliancePct}% (
+                        <span className={slaDiff >= 0 ? 'text-emerald-300' : 'text-red-300'}>
+                          {slaDiff >= 0 ? `+${slaDiff}` : slaDiff} pts
+                        </span>
+                        )
+                      </span>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          )}
           {hoveredAnomaly && (
             <div
               className={`text-[11px] pt-1 border-t border-slate-700/80 ${
@@ -468,7 +657,7 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
 
       {/* Annotated Context Callout Strip */}
       {hasVisibleAnnotations && (
-        <div className="pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {anomalies.map((a) => {
             const isIncident = a.cause === 'high_impact_incident';
             const isSelected = a.periodKey === selectedPeriodKey;
@@ -480,24 +669,28 @@ export const PeriodVolumeChart: React.FC<PeriodVolumeChartProps> = ({
                 className={`text-left p-2.5 rounded-lg border transition-colors cursor-pointer ${
                   isSelected
                     ? isIncident
-                      ? 'bg-red-50 border-red-300'
-                      : 'bg-indigo-50 border-indigo-300'
-                    : 'bg-slate-50/80 border-slate-200 hover:bg-slate-100/70'
+                      ? 'bg-red-50 dark:bg-red-950/45 border-red-300 dark:border-red-700'
+                      : 'bg-indigo-50 dark:bg-indigo-950/45 border-indigo-300 dark:border-indigo-700'
+                    : 'bg-slate-50/80 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80 hover:bg-slate-100/70 dark:hover:bg-slate-800'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {a.periodLabel} · Volume {a.direction === 'spike' ? 'Spike' : 'Dip'}
                   </span>
                   <span
                     className={`font-mono tabular-nums font-semibold ${
-                      isIncident ? 'text-red-700' : 'text-indigo-700'
+                      isIncident
+                        ? 'text-red-700 dark:text-red-400'
+                        : 'text-indigo-700 dark:text-indigo-400'
                     }`}
                   >
                     {a.causeLabel} ({a.deviationPct >= 0 ? `+${a.deviationPct}%` : `${a.deviationPct}%`})
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">{a.contextSummary}</p>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {a.contextSummary}
+                </p>
               </button>
             );
           })}

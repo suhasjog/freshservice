@@ -170,3 +170,29 @@ export interface AppSettings {
   criticalVolumeAlertEnabled: boolean;
   criticalVolumeThreshold: number;
 }
+
+export type TopInsightKind =
+  | 'department_spike'
+  | 'volume_anomaly'
+  | 'department_sla'
+  | 'category_trend';
+
+export interface TopInsightAnnotation {
+  id: string;
+  kind: TopInsightKind;
+  categoryLabel: string;
+  severity: 'critical' | 'warning' | 'info' | 'positive';
+  title: string;
+  annotation: string;
+  metricLabel: string;
+  periodKey?: string;
+  periodLabel?: string;
+  filterPatch: {
+    group?: string;
+    periodKey?: string;
+    category?: string;
+    priority?: TicketPriority | 'All';
+    slaOnly?: 'all' | 'breached';
+  };
+}
+

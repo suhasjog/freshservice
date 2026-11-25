@@ -13,10 +13,14 @@ import {
 import type {Granularity, PeriodBucket, TicketRecord} from '../../types/ticket';
 import {
   buildCategoryBreakdowns,
+  buildWeeklyIncomingTrend,
+  computePercentChange,
   formatHours,
   mean,
   percentile,
 } from '../../utils/analytics';
+import {WeeklySparkline} from '../charts/WeeklySparkline';
+import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
 
 export type MetricWidgetId =
   | 'ticket_volume'
@@ -143,6 +147,10 @@ interface PinnedMetricsGridProps {
   tickets: TicketRecord[];
   buckets: PeriodBucket[];
   granularity: Granularity;
+  focusedBucket?: PeriodBucket | null;
+  previousBucket?: PeriodBucket | null;
+  scopeMode?: 'period' | 'all';
+  compareTrends?: boolean;
   criticalVolumeExceeded?: boolean;
   criticalVolumeThreshold?: number;
   onDrillToExplorer: (filters: {
@@ -157,6 +165,10 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   tickets,
   buckets,
   granularity,
+  focusedBucket = null,
+  previousBucket = null,
+  scopeMode = 'period',
+  compareTrends = true,
   criticalVolumeExceeded = false,
   criticalVolumeThreshold,
   onDrillToExplorer,
@@ -167,6 +179,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   const [metricGroupFilter, setMetricGroupFilter] = useState<'All' | MetricDefinition['group']>('All');
   const [catalogPinFilter, setCatalogPinFilter] = useState<'all' | 'pinned' | 'unpinned'>('all');
 
+  const isPeriodScoped = scopeMode === 'period' && focusedBucket !== null;
+
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pinnedIds));
@@ -176,37 +190,193 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   }, [pinnedIds]);
 
   const computed = useMemo(() => {
-    const total = tickets.length;
-    const resolved = tickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed');
-    const open = tickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+    const scopeTickets = isPeriodScoped && focusedBucket ? focusedBucket.tickets : tickets;
+    const total = scopeTickets.length;
+    const resolved = scopeTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed');
+    const open = scopeTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
     const resHrs = resolved.map((t) => t.resolutionHours).filter((h): h is number => h !== null);
-    const frMins = tickets
+    const frMins = scopeTickets
       .map((t) => (t.firstResponseHours !== null ? t.firstResponseHours * 60 : null))
       .filter((m): m is number => m !== null);
 
-    const breachedTickets = tickets.filter((t) => t.slaBreached);
+    const breachedTickets = scopeTickets.filter((t) => t.slaBreached);
     const breachedHighUrgent = breachedTickets.filter(
       (t) => t.priority === 'Urgent' || t.priority === 'High'
     ).length;
-    const reopenedTickets = tickets.filter((t) => t.reopenedCount > 0);
+    const reopenedTickets = scopeTickets.filter((t) => t.reopenedCount > 0);
     const nowMs = Date.now();
     const agingOver48h = open.filter((t) => nowMs - new Date(t.createdAt).getTime() > 48 * 3600_000);
     const unassignedOpen = open.filter((t) => t.agent === 'Unassigned');
 
-    const incidentTickets = tickets.filter((t) => t.type === 'Incident');
+    const incidentTickets = scopeTickets.filter((t) => t.type === 'Incident');
     const topIncidentCategories = buildCategoryBreakdowns(incidentTickets).slice(0, 3);
-    const topAllCategories = buildCategoryBreakdowns(tickets).slice(0, 3);
+    const topAllCategories = buildCategoryBreakdowns(scopeTickets).slice(0, 3);
 
-    const urgentHigh = tickets.filter((t) => t.priority === 'Urgent' || t.priority === 'High');
+    const urgentHigh = scopeTickets.filter((t) => t.priority === 'Urgent' || t.priority === 'High');
     const openUrgentHigh = urgentHigh.filter((t) => t.status === 'Open' || t.status === 'Pending');
 
     const sourceMap = new Map<string, number>();
-    for (const t of tickets) {
+    for (const t of scopeTickets) {
       sourceMap.set(t.source, (sourceMap.get(t.source) || 0) + 1);
     }
     const sortedSources = Array.from(sourceMap.entries()).sort((a, b) => b[1] - a[1]);
     const topSource = sortedSources[0] || ['Portal', 0];
     const secondSource = sortedSources[1] || null;
+
+    const topSourceName = topSource[0];
+    const topSourceTicketsAll = tickets.filter((t) => t.source === topSourceName);
+    const urgentHighAll = tickets.filter((t) => t.priority === 'Urgent' || t.priority === 'High');
+    const anchorDateStr = isPeriodScoped && focusedBucket ? focusedBucket.endDate : undefined;
+
+    const medianResVal = percentile(resHrs, 0.5);
+    const slaPctNum = total > 0 ? ((total - breachedTickets.length) / total) * 100 : 100;
+    const medianFrMinVal = Math.round(percentile(frMins, 0.5));
+    const reopenRateNum = total > 0 ? (reopenedTickets.length / total) * 100 : 0;
+
+    let prevDelta: {
+      label: string;
+      suffix: string;
+      volDiff: number;
+      volPct: number | null;
+      medResDiff: number;
+      medResPct: number | null;
+      slaDiffPts: number;
+      slaPctDelta: number | null;
+      breachDiff: number;
+      breachPctDelta: number | null;
+      openDiff: number;
+      openPctDelta: number | null;
+      frDiffMin: number;
+      frPctDelta: number | null;
+      urgentHighDiff: number;
+      urgentHighPctDelta: number | null;
+      reopenPctDelta: number | null;
+      topSourcePctDelta: number | null;
+      agingPctDelta: number | null;
+    } | null = null;
+
+    if (isPeriodScoped && compareTrends && previousBucket) {
+      const prevTickets = previousBucket.tickets;
+      const prevUrgentHighCount = prevTickets.filter(
+        (t) => t.priority === 'Urgent' || t.priority === 'High'
+      ).length;
+      const prevReopenedCount = prevTickets.filter((t) => t.reopenedCount > 0).length;
+      const prevReopenRate = prevTickets.length > 0 ? (prevReopenedCount / prevTickets.length) * 100 : 0;
+      const prevTopSourceCount = prevTickets.filter((t) => t.source === topSourceName).length;
+      const prevOpen = prevTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+      const prevEndMs = new Date(`${previousBucket.endDate}T23:59:59Z`).getTime();
+      const prevAgingCount = prevOpen.filter(
+        (t) => prevEndMs - new Date(t.createdAt).getTime() > 48 * 3600_000
+      ).length;
+
+      prevDelta = {
+        label: previousBucket.label,
+        suffix: 'from previous',
+        volDiff: total - previousBucket.createdCount,
+        volPct: computePercentChange(total, previousBucket.createdCount),
+        medResDiff: Number((medianResVal - previousBucket.medianResolutionHours).toFixed(1)),
+        medResPct: computePercentChange(medianResVal, previousBucket.medianResolutionHours),
+        slaDiffPts: Number((slaPctNum - previousBucket.slaCompliancePct).toFixed(1)),
+        slaPctDelta: computePercentChange(slaPctNum, previousBucket.slaCompliancePct),
+        breachDiff: breachedTickets.length - previousBucket.slaBreachedCount,
+        breachPctDelta: computePercentChange(
+          breachedTickets.length,
+          previousBucket.slaBreachedCount
+        ),
+        openDiff: open.length - previousBucket.openBacklogCount,
+        openPctDelta: computePercentChange(open.length, previousBucket.openBacklogCount),
+        frDiffMin: medianFrMinVal - previousBucket.medianFirstResponseMinutes,
+        frPctDelta: computePercentChange(medianFrMinVal, previousBucket.medianFirstResponseMinutes),
+        urgentHighDiff: urgentHigh.length - prevUrgentHighCount,
+        urgentHighPctDelta: computePercentChange(urgentHigh.length, prevUrgentHighCount),
+        reopenPctDelta: computePercentChange(reopenRateNum, prevReopenRate),
+        topSourcePctDelta: computePercentChange(topSource[1], prevTopSourceCount),
+        agingPctDelta: computePercentChange(agingOver48h.length, prevAgingCount),
+      };
+    } else if (!isPeriodScoped && compareTrends && buckets.length >= 2) {
+      const mid = Math.floor(buckets.length / 2);
+      const priorBuckets = buckets.slice(0, mid);
+      const recentBuckets = buckets.slice(buckets.length - mid);
+      const priorTickets = priorBuckets.flatMap((b) => b.tickets);
+      const recentTickets = recentBuckets.flatMap((b) => b.tickets);
+      const priorRes = priorTickets
+        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .map((t) => t.resolutionHours)
+        .filter((h): h is number => h !== null);
+      const recentRes = recentTickets
+        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .map((t) => t.resolutionHours)
+        .filter((h): h is number => h !== null);
+      const priorMedRes = percentile(priorRes, 0.5);
+      const recentMedRes = percentile(recentRes, 0.5);
+      const priorBreaches = priorTickets.filter((t) => t.slaBreached).length;
+      const recentBreaches = recentTickets.filter((t) => t.slaBreached).length;
+      const priorSla =
+        priorTickets.length > 0
+          ? ((priorTickets.length - priorBreaches) / priorTickets.length) * 100
+          : 100;
+      const recentSla =
+        recentTickets.length > 0
+          ? ((recentTickets.length - recentBreaches) / recentTickets.length) * 100
+          : 100;
+      const priorOpen = priorTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+      const recentOpen = recentTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+      const priorFr = priorTickets
+        .map((t) => (t.firstResponseHours !== null ? t.firstResponseHours * 60 : null))
+        .filter((m): m is number => m !== null);
+      const recentFr = recentTickets
+        .map((t) => (t.firstResponseHours !== null ? t.firstResponseHours * 60 : null))
+        .filter((m): m is number => m !== null);
+      const priorMedFr = Math.round(percentile(priorFr, 0.5));
+      const recentMedFr = Math.round(percentile(recentFr, 0.5));
+      const priorUrgentHigh = priorTickets.filter(
+        (t) => t.priority === 'Urgent' || t.priority === 'High'
+      ).length;
+      const recentUrgentHigh = recentTickets.filter(
+        (t) => t.priority === 'Urgent' || t.priority === 'High'
+      ).length;
+      const priorReopenRate =
+        priorTickets.length > 0
+          ? (priorTickets.filter((t) => t.reopenedCount > 0).length / priorTickets.length) * 100
+          : 0;
+      const recentReopenRate =
+        recentTickets.length > 0
+          ? (recentTickets.filter((t) => t.reopenedCount > 0).length / recentTickets.length) * 100
+          : 0;
+      const priorTopSrc = priorTickets.filter((t) => t.source === topSourceName).length;
+      const recentTopSrc = recentTickets.filter((t) => t.source === topSourceName).length;
+      const priorEndMs = new Date(`${priorBuckets[priorBuckets.length - 1].endDate}T23:59:59Z`).getTime();
+      const priorAging = priorOpen.filter(
+        (t) => priorEndMs - new Date(t.createdAt).getTime() > 48 * 3600_000
+      ).length;
+      const recentAging = recentOpen.filter(
+        (t) => nowMs - new Date(t.createdAt).getTime() > 48 * 3600_000
+      ).length;
+      const unitChar = granularity === 'week' ? 'w' : granularity === 'month' ? 'm' : 'q';
+      const priorLabel = `prior ${mid}${unitChar}`;
+
+      prevDelta = {
+        label: priorLabel,
+        suffix: `vs ${priorLabel}`,
+        volDiff: recentTickets.length - priorTickets.length,
+        volPct: computePercentChange(recentTickets.length, priorTickets.length),
+        medResDiff: Number((recentMedRes - priorMedRes).toFixed(1)),
+        medResPct: computePercentChange(recentMedRes, priorMedRes),
+        slaDiffPts: Number((recentSla - priorSla).toFixed(1)),
+        slaPctDelta: computePercentChange(recentSla, priorSla),
+        breachDiff: recentBreaches - priorBreaches,
+        breachPctDelta: computePercentChange(recentBreaches, priorBreaches),
+        openDiff: recentOpen.length - priorOpen.length,
+        openPctDelta: computePercentChange(recentOpen.length, priorOpen.length),
+        frDiffMin: recentMedFr - priorMedFr,
+        frPctDelta: computePercentChange(recentMedFr, priorMedFr),
+        urgentHighDiff: recentUrgentHigh - priorUrgentHigh,
+        urgentHighPctDelta: computePercentChange(recentUrgentHigh, priorUrgentHigh),
+        reopenPctDelta: computePercentChange(recentReopenRate, priorReopenRate),
+        topSourcePctDelta: computePercentChange(recentTopSrc, priorTopSrc),
+        agingPctDelta: computePercentChange(recentAging, priorAging),
+      };
+    }
 
     return {
       total,
@@ -215,17 +385,17 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       openCount: open.length,
       agingOver48hCount: agingOver48h.length,
       unassignedOpenCount: unassignedOpen.length,
-      medianRes: percentile(resHrs, 0.5),
+      medianRes: medianResVal,
       p90Res: percentile(resHrs, 0.9),
-      medianFrMin: Math.round(percentile(frMins, 0.5)),
+      medianFrMin: medianFrMinVal,
       p90FrMin: Math.round(percentile(frMins, 0.9)),
-      pendingFrCount: tickets.filter((t) => t.firstResponseHours === null).length,
-      slaPct: total > 0 ? (((total - breachedTickets.length) / total) * 100).toFixed(1) : '100.0',
+      pendingFrCount: scopeTickets.filter((t) => t.firstResponseHours === null).length,
+      slaPct: slaPctNum.toFixed(1),
       breachedCount: breachedTickets.length,
       breachRatePct: total > 0 ? ((breachedTickets.length / total) * 100).toFixed(1) : '0.0',
       breachedHighUrgent,
       reopenedCount: reopenedTickets.length,
-      reopenPct: total > 0 ? ((reopenedTickets.length / total) * 100).toFixed(1) : '0.0',
+      reopenPct: reopenRateNum.toFixed(1),
       avgPeriodVol: buckets.length > 0 ? Math.round(mean(buckets.map((b) => b.createdCount))) : 0,
       topIncidentCategories,
       incidentTotal: incidentTickets.length,
@@ -233,14 +403,18 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       urgentHighCount: urgentHigh.length,
       urgentHighPct: total > 0 ? ((urgentHigh.length / total) * 100).toFixed(1) : '0.0',
       openUrgentHighCount: openUrgentHigh.length,
-      topSourceName: topSource[0],
+      topSourceName,
       topSourceCount: topSource[1],
       topSourcePct: total > 0 ? ((topSource[1] / total) * 100).toFixed(0) : '0',
       secondSourceText: secondSource
         ? `${secondSource[0]}: ${secondSource[1]} (${total > 0 ? ((secondSource[1] / total) * 100).toFixed(0) : 0}%)`
         : 'Single channel',
+      weeklyIncomingTrend: buildWeeklyIncomingTrend(tickets, 4, anchorDateStr),
+      urgentHighWeeklyTrend: buildWeeklyIncomingTrend(urgentHighAll, 4, anchorDateStr),
+      topSourceWeeklyTrend: buildWeeklyIncomingTrend(topSourceTicketsAll, 4, anchorDateStr),
+      prevDelta,
     };
-  }, [tickets, buckets]);
+  }, [tickets, buckets, granularity, isPeriodScoped, focusedBucket, previousBucket, compareTrends]);
 
   const isDefaultOrder =
     pinnedIds.length === DEFAULT_PINNED_METRICS.length &&
@@ -330,32 +504,50 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'ticket_volume':
         return (
           <>
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
               <span>Ticket Volume & Clearance</span>
-              {criticalVolumeExceeded && (
-                <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              {criticalVolumeExceeded ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
+              ) : (
+                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
+                  {computed.clearancePct}% resolved
+                </span>
               )}
             </div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  criticalVolumeExceeded ? 'text-red-700' : 'text-slate-900'
+                  criticalVolumeExceeded ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
                 }`}
               >
                 {computed.total}
               </span>
-              <span className="text-xs font-mono tabular-nums text-emerald-700 font-medium">
-                {computed.clearancePct}% resolved
-              </span>
+              <WeeklySparkline
+                points={computed.weeklyIncomingTrend}
+                tone={criticalVolumeExceeded ? 'danger' : 'navy'}
+                caption="4w intake"
+              />
             </div>
             <div
-              className={`mt-2 text-xs font-mono tabular-nums ${
-                criticalVolumeExceeded ? 'text-red-700 font-medium' : 'text-slate-500'
+              className={`mt-2 text-xs ${
+                criticalVolumeExceeded ? 'text-red-700 dark:text-red-400 font-medium font-mono tabular-nums' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              {criticalVolumeExceeded && criticalVolumeThreshold
-                ? `Exceeds critical limit (${criticalVolumeThreshold})`
-                : `${computed.resolvedCount} closed · avg ${computed.avgPeriodVol}/${granularity}`}
+              {criticalVolumeExceeded && criticalVolumeThreshold ? (
+                `Exceeds critical limit (${criticalVolumeThreshold})`
+              ) : computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.volPct}
+                  sentiment="neutral"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText={`${computed.prevDelta.volDiff >= 0 ? `+${computed.prevDelta.volDiff}` : computed.prevDelta.volDiff} vs ${computed.prevDelta.label}`}
+                  title={`${computed.prevDelta.volDiff >= 0 ? `+${computed.prevDelta.volDiff}` : computed.prevDelta.volDiff} tickets vs ${computed.prevDelta.label}`}
+                />
+              ) : (
+                <span className="font-mono tabular-nums">
+                  {computed.resolvedCount} closed · avg {computed.avgPeriodVol}/{granularity}
+                </span>
+              )}
             </div>
           </>
         );
@@ -363,17 +555,29 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'median_resolution':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Median Resolution Time (P50)</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Median Resolution Time (P50)</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {formatHours(computed.medianRes)}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 P90: {formatHours(computed.p90Res)}
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
-              First response median: {computed.medianFrMin} min
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.medResPct}
+                  sentiment="lower_better"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText={`${computed.prevDelta.medResDiff >= 0 ? `+${computed.prevDelta.medResDiff}h` : `${computed.prevDelta.medResDiff}h`} vs ${computed.prevDelta.label}`}
+                  title={`${computed.prevDelta.medResDiff >= 0 ? `+${computed.prevDelta.medResDiff}h` : `${computed.prevDelta.medResDiff}h`} vs ${computed.prevDelta.label} · FR ${computed.medianFrMin}m`}
+                />
+              ) : (
+                <span className="font-mono tabular-nums">
+                  First response median: {computed.medianFrMin} min
+                </span>
+              )}
             </div>
           </>
         );
@@ -381,21 +585,33 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'sla_compliance':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Overall SLA Compliance</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Overall SLA Compliance</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  Number(computed.slaPct) >= 90 ? 'text-emerald-700' : 'text-amber-700'
+                  Number(computed.slaPct) >= 90 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                 }`}
               >
                 {computed.slaPct}%
               </span>
-              <span className="text-xs font-mono tabular-nums text-red-700">
+              <span className="text-xs font-mono tabular-nums text-red-700 dark:text-red-400">
                 {computed.breachedCount} breached
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500">
-              Target threshold ≥ 90.0% across priorities
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.slaPctDelta}
+                  sentiment="higher_better"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText={`${computed.prevDelta.slaDiffPts >= 0 ? `+${computed.prevDelta.slaDiffPts}` : computed.prevDelta.slaDiffPts} pts vs ${computed.prevDelta.label}`}
+                  title={`${computed.prevDelta.slaDiffPts >= 0 ? `+${computed.prevDelta.slaDiffPts}` : computed.prevDelta.slaDiffPts} pts vs ${computed.prevDelta.label} (target ≥90%)`}
+                />
+              ) : (
+                <span className="font-mono tabular-nums">
+                  Target threshold ≥ 90.0% across priorities
+                </span>
+              )}
             </div>
           </>
         );
@@ -403,27 +619,42 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'sla_breach_count':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">SLA Breach Count</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">SLA Breach Count</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  computed.breachedCount > 0 ? 'text-red-700' : 'text-emerald-700'
+                  computed.breachedCount > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {computed.breachedCount}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 {computed.breachRatePct}% of tickets
               </span>
             </div>
             <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500 font-mono tabular-nums">
-                {computed.breachedHighUrgent} Urgent/High
+              <span className="text-slate-500 dark:text-slate-400">
+                {computed.prevDelta ? (
+                  <PercentChangeIndicator
+                    pct={computed.prevDelta.breachPctDelta}
+                    sentiment="lower_better"
+                    suffix={computed.prevDelta.suffix}
+                    fallbackText={`${computed.prevDelta.breachDiff >= 0 ? `+${computed.prevDelta.breachDiff}` : computed.prevDelta.breachDiff} vs ${computed.prevDelta.label}`}
+                    title={`${computed.breachedHighUrgent} Urgent/High`}
+                  />
+                ) : (
+                  <span className="font-mono tabular-nums">{computed.breachedHighUrgent} Urgent/High</span>
+                )}
               </span>
               <button
                 type="button"
-                onClick={() => onDrillToExplorer({slaOnly: 'breached'})}
-                className="text-sky-700 hover:underline font-medium cursor-pointer"
+                onClick={() =>
+                  onDrillToExplorer({
+                    periodKey: isPeriodScoped && focusedBucket ? focusedBucket.key : undefined,
+                    slaOnly: 'breached',
+                  })
+                }
+                className="text-sky-700 dark:text-sky-400 hover:underline font-medium cursor-pointer shrink-0"
               >
                 Inspect breaches
               </button>
@@ -434,17 +665,29 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'active_backlog':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Active Backlog & Reopens</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Backlog & Reopens</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.openCount}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 {computed.reopenPct}% reopen rate
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
-              {computed.agingOver48hCount} open tickets aging &gt;48h
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.openPctDelta}
+                  sentiment="lower_better"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText={`${computed.prevDelta.openDiff >= 0 ? `+${computed.prevDelta.openDiff}` : computed.prevDelta.openDiff} open vs ${computed.prevDelta.label}`}
+                  title={`${computed.prevDelta.openDiff >= 0 ? `+${computed.prevDelta.openDiff}` : computed.prevDelta.openDiff} open vs ${computed.prevDelta.label} · ${computed.agingOver48hCount} >48h`}
+                />
+              ) : (
+                <span className="font-mono tabular-nums">
+                  {computed.agingOver48hCount} open tickets aging &gt;48h
+                </span>
+              )}
             </div>
           </>
         );
@@ -452,17 +695,29 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'first_response_time':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">First Response Speed</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">First Response Speed</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.medianFrMin}m
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 P90: {computed.p90FrMin}m
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
-              {computed.pendingFrCount} awaiting initial response
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.frPctDelta}
+                  sentiment="lower_better"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText={`${computed.prevDelta.frDiffMin >= 0 ? `+${computed.prevDelta.frDiffMin}m` : `${computed.prevDelta.frDiffMin}m`} vs ${computed.prevDelta.label}`}
+                  title={`${computed.pendingFrCount} awaiting initial response`}
+                />
+              ) : (
+                <span className="font-mono tabular-nums">
+                  {computed.pendingFrCount} awaiting initial response
+                </span>
+              )}
             </div>
           </>
         );
@@ -471,8 +726,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-slate-500">Top Incident Categories</span>
-              <span className="font-mono tabular-nums text-slate-400">
+              <span className="font-medium text-slate-500 dark:text-slate-400">Top Incident Categories</span>
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
                 {computed.incidentTotal} total
               </span>
             </div>
@@ -483,19 +738,19 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     key={cat.category}
                     type="button"
                     onClick={() => onDrillToExplorer({category: cat.category})}
-                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-slate-50 rounded px-1 -mx-1 py-0.5 transition-colors cursor-pointer text-left"
+                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded px-1 -mx-1 py-0.5 transition-colors cursor-pointer text-left"
                   >
-                    <span className="font-medium text-slate-800 truncate">{cat.category}</span>
-                    <span className="font-mono tabular-nums text-slate-600 shrink-0">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{cat.category}</span>
+                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                       {cat.count} ·{' '}
-                      <span className={cat.slaCompliancePct < 90 ? 'text-red-700' : 'text-emerald-700'}>
+                      <span className={cat.slaCompliancePct < 90 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}>
                         {cat.slaCompliancePct}%
                       </span>
                     </span>
                   </button>
                 ))
               ) : (
-                <div className="text-xs text-slate-500 py-2">No Incident records in scope</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 py-2">No Incident records in scope</div>
               )}
             </div>
           </>
@@ -505,8 +760,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-slate-500">Top Ticket Categories</span>
-              <span className="font-mono tabular-nums text-slate-400">All types</span>
+              <span className="font-medium text-slate-500 dark:text-slate-400">Top Ticket Categories</span>
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">All types</span>
             </div>
             <div className="mt-2.5 space-y-1.5">
               {computed.topAllCategories.length > 0 ? (
@@ -515,16 +770,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     key={cat.category}
                     type="button"
                     onClick={() => onDrillToExplorer({category: cat.category})}
-                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-slate-50 rounded px-1 -mx-1 py-0.5 transition-colors cursor-pointer text-left"
+                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded px-1 -mx-1 py-0.5 transition-colors cursor-pointer text-left"
                   >
-                    <span className="font-medium text-slate-800 truncate">{cat.category}</span>
-                    <span className="font-mono tabular-nums text-slate-600 shrink-0">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{cat.category}</span>
+                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                       {cat.count} ({cat.sharePct}%)
                     </span>
                   </button>
                 ))
               ) : (
-                <div className="text-xs text-slate-500 py-2">No categories available</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 py-2">No categories available</div>
               )}
             </div>
           </>
@@ -533,23 +788,40 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'urgent_high_share':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Urgent & High Severity Queue</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 font-mono tabular-nums">
-                {computed.urgentHighCount}
-              </span>
-              <span className="text-xs font-mono tabular-nums text-amber-700 font-medium">
-                {computed.urgentHighPct}% of total
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>Urgent & High Severity Queue</span>
+              <span className="font-mono tabular-nums text-amber-700 dark:text-amber-400 font-medium">
+                {computed.urgentHighPct}%
               </span>
             </div>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                {computed.urgentHighCount}
+              </span>
+              <WeeklySparkline
+                points={computed.urgentHighWeeklyTrend}
+                tone="amber"
+                caption="4w intake"
+              />
+            </div>
             <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500 font-mono tabular-nums">
-                {computed.openUrgentHighCount} currently open
+              <span className="text-slate-500 dark:text-slate-400">
+                {computed.prevDelta ? (
+                  <PercentChangeIndicator
+                    pct={computed.prevDelta.urgentHighPctDelta}
+                    sentiment="neutral"
+                    suffix={computed.prevDelta.suffix}
+                    fallbackText={`${computed.prevDelta.urgentHighDiff >= 0 ? `+${computed.prevDelta.urgentHighDiff}` : computed.prevDelta.urgentHighDiff} vs ${computed.prevDelta.label}`}
+                    title={`${computed.openUrgentHighCount} currently open`}
+                  />
+                ) : (
+                  <span className="font-mono tabular-nums">{computed.openUrgentHighCount} currently open</span>
+                )}
               </span>
               <button
                 type="button"
                 onClick={() => onDrillToExplorer({priority: 'High'})}
-                className="text-sky-700 hover:underline font-medium cursor-pointer"
+                className="text-sky-700 dark:text-sky-400 hover:underline font-medium cursor-pointer shrink-0"
               >
                 Filter High
               </button>
@@ -560,17 +832,26 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'reopened_tickets':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Reopened Ticket Rate</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Reopened Ticket Rate</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.reopenPct}%
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 {computed.reopenedCount} tickets
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500">
-              Tickets reopened after initial resolution
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.reopenPctDelta}
+                  sentiment="lower_better"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText="Tickets reopened after resolution"
+                />
+              ) : (
+                'Tickets reopened after initial resolution'
+              )}
             </div>
           </>
         );
@@ -578,17 +859,36 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'top_intake_channel':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Primary Intake Channel</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900">
-                {computed.topSourceName}
-              </span>
-              <span className="text-xs font-mono tabular-nums text-sky-800 font-medium">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span>Primary Intake Channel</span>
+              <span className="font-mono tabular-nums text-sky-800 dark:text-sky-400 font-medium">
                 {computed.topSourcePct}% share
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500 font-mono tabular-nums">
-              {computed.topSourceCount} tickets · Next: {computed.secondSourceText}
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {computed.topSourceName}
+              </span>
+              <WeeklySparkline
+                points={computed.topSourceWeeklyTrend}
+                tone="navy"
+                caption="4w intake"
+              />
+            </div>
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.topSourcePctDelta}
+                  sentiment="neutral"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText={`${computed.topSourceCount} tickets · Next: ${computed.secondSourceText}`}
+                  title={`${computed.topSourceCount} tickets · Next: ${computed.secondSourceText}`}
+                />
+              ) : (
+                <span className="font-mono tabular-nums">
+                  {computed.topSourceCount} tickets · Next: {computed.secondSourceText}
+                </span>
+              )}
             </div>
           </>
         );
@@ -596,21 +896,30 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'unassigned_aging':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500">Triage & Aging &gt;48h Risk</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Triage & Aging &gt;48h Risk</div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  computed.agingOver48hCount > 0 ? 'text-amber-700' : 'text-emerald-700'
+                  computed.agingOver48hCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {computed.agingOver48hCount}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
+              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                 {computed.unassignedOpenCount} unassigned
               </span>
             </div>
-            <div className="mt-2 text-xs text-slate-500">
-              Open tickets exceeding 48h queue age
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {computed.prevDelta ? (
+                <PercentChangeIndicator
+                  pct={computed.prevDelta.agingPctDelta}
+                  sentiment="lower_better"
+                  suffix={computed.prevDelta.suffix}
+                  fallbackText="Open tickets exceeding 48h queue age"
+                />
+              ) : (
+                'Open tickets exceeding 48h queue age'
+              )}
             </div>
           </>
         );
@@ -620,8 +929,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   return (
     <section aria-label="Pinned overview metrics" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <span className="font-semibold text-slate-800 text-sm font-display">
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm font-display">
             Pinned Metrics
           </span>
           <span aria-hidden="true">·</span>
@@ -634,21 +943,21 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={metricSearch}
               onChange={(e) => setMetricSearch(e.target.value)}
               placeholder="Filter metrics..."
               aria-label="Filter metrics by name or keyword"
-              className="w-44 pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+              className="w-44 pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-sky-600"
             />
             {metricSearch && (
               <button
                 type="button"
                 onClick={() => setMetricSearch('')}
                 aria-label="Clear metric search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -661,7 +970,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             onChange={(e) =>
               setMetricGroupFilter(e.target.value as 'All' | MetricDefinition['group'])
             }
-            className="text-xs font-medium bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="text-xs font-medium bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus-visible:outline-2 focus-visible:outline-sky-600"
           >
             <option value="All">All Metric Groups</option>
             <option value="Throughput">Throughput</option>
@@ -673,7 +982,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             <button
               type="button"
               onClick={clearMetricFilters}
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Clear
             </button>
@@ -683,7 +992,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             <button
               type="button"
               onClick={resetToDefault}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Default
@@ -694,8 +1003,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             onClick={() => setIsCustomizing((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isCustomizing
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                ? 'bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-600'
+                : 'bg-white dark:bg-[#0F1B2E] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -706,13 +1015,13 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
 
       {/* Inline Metric Catalog Picker */}
       {isCustomizing && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-slate-100">
+        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <h3 className="text-sm font-display font-semibold text-slate-900">
+              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
                 Pin or Unpin Overview Metrics
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Filter and select metrics to display on your Overview board. Preferences are saved automatically in this browser.
               </p>
             </div>
@@ -720,7 +1029,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               type="button"
               onClick={() => setIsCustomizing(false)}
               aria-label="Close metric picker"
-              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
+              className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -737,8 +1046,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     onClick={() => setMetricGroupFilter(group)}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
                       metricGroupFilter === group
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900 hover:bg-slate-100'
+                        ? 'bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700'
                     }`}
                   >
                     {group}
@@ -748,7 +1057,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex border border-slate-200 rounded-lg overflow-hidden text-xs">
+              <div className="inline-flex border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden text-xs">
                 {(
                   [
                     {id: 'all', label: `All (${METRIC_CATALOG.length})`},
@@ -765,15 +1074,15 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     onClick={() => setCatalogPinFilter(tab.id)}
                     className={`px-2.5 py-1 font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       catalogPinFilter === tab.id
-                        ? 'bg-sky-700 text-white'
-                        : 'bg-white text-slate-600 hover:bg-slate-50'
+                        ? 'bg-sky-700 dark:bg-sky-600 text-white'
+                        : 'bg-white dark:bg-[#0F1B2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {tab.label}
                   </button>
                 ))}
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {filteredCatalogMetrics.length} shown
               </span>
             </div>
@@ -789,13 +1098,15 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                   <div
                     key={metric.id}
                     className={`flex items-start justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
-                      isPinned ? 'border-sky-200 bg-sky-50/40' : 'border-slate-200 bg-white'
+                      isPinned
+                        ? 'border-sky-200 dark:border-sky-800/80 bg-sky-50/40 dark:bg-sky-950/35'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/50'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs text-slate-400 font-medium">{metric.group}</div>
-                      <div className="text-sm font-medium text-slate-900 mt-0.5">{metric.title}</div>
-                      <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                      <div className="text-xs text-slate-400 dark:text-slate-500 font-medium">{metric.group}</div>
+                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 mt-0.5">{metric.title}</div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
                         {metric.description}
                       </p>
                     </div>
@@ -805,8 +1116,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                       onClick={() => togglePin(metric.id)}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 ${
                         isPinned
-                          ? 'bg-sky-700 text-white border-sky-700 hover:bg-sky-800'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          ? 'bg-sky-700 dark:bg-sky-600 text-white border-sky-700 dark:border-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500'
+                          : 'bg-white dark:bg-[#0F1B2E] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
                       {isPinned ? (
@@ -826,12 +1137,12 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               })}
             </div>
           ) : (
-            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg space-y-2">
+            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-lg space-y-2">
               <div>No metrics match the active search or category filter.</div>
               <button
                 type="button"
                 onClick={clearMetricFilters}
-                className="text-sky-700 font-medium hover:underline cursor-pointer"
+                className="text-sky-700 dark:text-sky-400 font-medium hover:underline cursor-pointer"
               >
                 Reset metric filters
               </button>
@@ -851,21 +1162,21 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                 key={id}
                 className={`rounded-xl p-5 flex flex-col justify-between border ${
                   isVolumeAlertCard
-                    ? 'bg-red-50/45 border-red-300'
-                    : 'bg-white border-slate-200'
+                    ? 'bg-red-50/45 dark:bg-red-950/35 border-red-300 dark:border-red-900/70'
+                    : 'bg-white dark:bg-[#0F1B2E] border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <div>{renderCardBody(id)}</div>
 
                 {isCustomizing && (
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={actualIdx <= 0}
                         onClick={() => moveWidget(id, -1)}
                         aria-label="Move metric left"
-                        className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
+                        className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
                       </button>
@@ -874,7 +1185,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                         disabled={actualIdx >= pinnedIds.length - 1}
                         onClick={() => moveWidget(id, 1)}
                         aria-label="Move metric right"
-                        className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
+                        className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
                       >
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
@@ -883,7 +1194,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                       type="button"
                       disabled={pinnedIds.length <= 1}
                       onClick={() => togglePin(id)}
-                      className="text-xs font-medium text-red-700 hover:underline disabled:opacity-40 cursor-pointer"
+                      className="text-xs font-medium text-red-700 dark:text-red-400 hover:underline disabled:opacity-40 cursor-pointer"
                     >
                       Unpin
                     </button>
@@ -894,12 +1205,12 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
           })}
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500 space-y-2">
+        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
           <div>No pinned metrics match the active metric filter.</div>
           <button
             type="button"
             onClick={clearMetricFilters}
-            className="text-sky-700 font-medium hover:underline cursor-pointer"
+            className="text-sky-700 dark:text-sky-400 font-medium hover:underline cursor-pointer"
           >
             Clear metric filter
           </button>

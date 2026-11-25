@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
-import {Activity, AlertTriangle, CheckCircle2, RotateCcw, SlidersHorizontal, X} from 'lucide-react';
+import {Activity, AlertTriangle, CheckCircle2, Moon, RotateCcw, SlidersHorizontal, Sun, X} from 'lucide-react';
 import type {AnomalySensitivity, AppSettings} from '../../types/ticket';
+import type {ThemeMode} from '../../App';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -10,6 +11,8 @@ interface SettingsModalProps {
   activeScopeLabel: string;
   onChangeSettings: (next: AppSettings) => void;
   onResetDefaults: () => void;
+  theme?: ThemeMode;
+  onChangeTheme?: (next: ThemeMode) => void;
 }
 
 const SENSITIVITY_OPTIONS: Array<{
@@ -48,6 +51,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   activeScopeLabel,
   onChangeSettings,
   onResetDefaults,
+  theme = 'dark',
+  onChangeTheme,
 }) => {
   const [thresholdDraft, setThresholdDraft] = useState<string>(
     String(settings.criticalVolumeThreshold)
@@ -100,63 +105,108 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/75 flex items-center justify-center p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Analytics Settings"
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border border-slate-200 rounded-xl p-6 space-y-6 shadow-xl"
+        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-xl p-6 space-y-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-sky-700" />
-              <h2 className="text-base font-display font-semibold text-slate-900">
+              <SlidersHorizontal className="w-4 h-4 text-sky-700 dark:text-sky-400" />
+              <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
                 Analytics Settings
               </h2>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Configure visual diagnostics, threshold alerts, and deviation overlays saved in this browser.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Configure appearance, visual diagnostics, threshold alerts, and deviation overlays saved in this browser.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        {/* Appearance Section */}
+        {onChangeTheme && (
+          <div className="space-y-3">
+            <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+              Appearance
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60">
+              <div className="space-y-0.5">
+                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Color Theme
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Switch between Midnight Navy Dark Mode and Civic Light Mode.
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#0F1B2E]">
+                <button
+                  type="button"
+                  onClick={() => onChangeTheme('dark')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    theme === 'dark'
+                      ? 'bg-[#0B2545] dark:bg-sky-600 text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Moon className="w-3.5 h-3.5" />
+                  Dark
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeTheme('light')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    theme === 'light'
+                      ? 'bg-[#0B2545] text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                  Light
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Overview Chart Settings Section */}
         <div className="space-y-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
             Overview Charts
           </div>
 
-          <div className="flex items-start justify-between gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50/60">
+          <div className="flex items-start justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-sky-700" />
+                <Activity className="w-4 h-4 text-sky-700 dark:text-sky-400" />
                 <label
                   htmlFor="anomaly-detection-switch"
-                  className="text-sm font-semibold text-slate-900 cursor-pointer"
+                  className="text-sm font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
                 >
                   Anomaly Detection
                 </label>
                 <span
                   className={`text-[11px] font-mono tabular-nums font-medium ${
-                    settings.anomalyDetectionEnabled ? 'text-emerald-700' : 'text-slate-500'
+                    settings.anomalyDetectionEnabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {settings.anomalyDetectionEnabled ? 'Enabled' : 'Disabled'}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 Highlights significant deviations (spikes and dips) in incoming ticket volume within Overview charts, including baseline reference bounds and High-Impact Incident vs. Planned Change attribution.
               </p>
             </div>
@@ -175,8 +225,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               }
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
                 settings.anomalyDetectionEnabled
-                  ? 'bg-sky-700 border-sky-700'
-                  : 'bg-slate-200 border-slate-300'
+                  ? 'bg-sky-700 border-sky-700 dark:bg-sky-600 dark:border-sky-600'
+                  : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'
               }`}
             >
               <span
@@ -194,10 +244,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-800">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                 Deviation Sensitivity
               </span>
-              <span className="text-[11px] text-slate-500 font-mono tabular-nums">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 Applies to Overview volume trend
               </span>
             </div>
@@ -218,23 +268,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                       active
-                        ? 'border-sky-700 bg-sky-50/70'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                        ? 'border-sky-700 dark:border-sky-500 bg-sky-50/70 dark:bg-sky-950/60'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span
                         className={`text-xs font-semibold ${
-                          active ? 'text-sky-900' : 'text-slate-800'
+                          active ? 'text-sky-900 dark:text-sky-300' : 'text-slate-800 dark:text-slate-200'
                         }`}
                       >
                         {opt.label}
                       </span>
-                      <span className="text-[10px] font-mono tabular-nums text-slate-500">
+                      <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                         {opt.rule}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-500 leading-snug">
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
                       {opt.description}
                     </p>
                   </button>
@@ -245,35 +295,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Volume Threshold Alert Section */}
-        <div className="pt-4 border-t border-slate-200 space-y-4">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
             Volume Threshold Alerts
           </div>
 
-          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-4">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <AlertTriangle
                     className={`w-4 h-4 ${
-                      isAlertTriggered ? 'text-red-600' : 'text-amber-600'
+                      isAlertTriggered ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'
                     }`}
                   />
                   <label
                     htmlFor="critical-volume-switch"
-                    className="text-sm font-semibold text-slate-900 cursor-pointer"
+                    className="text-sm font-semibold text-slate-900 dark:text-slate-100 cursor-pointer"
                   >
                     Critical Volume Alert
                   </label>
                   <span
                     className={`text-[11px] font-mono tabular-nums font-medium ${
-                      settings.criticalVolumeAlertEnabled ? 'text-emerald-700' : 'text-slate-500'
+                      settings.criticalVolumeAlertEnabled ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     {settings.criticalVolumeAlertEnabled ? 'Enabled' : 'Disabled'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Display visual alerts whenever incoming tickets in the current filtered view exceed your critical volume threshold.
                 </p>
               </div>
@@ -292,8 +342,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
                   settings.criticalVolumeAlertEnabled
-                    ? 'bg-sky-700 border-sky-700'
-                    : 'bg-slate-200 border-slate-300'
+                    ? 'bg-sky-700 border-sky-700 dark:bg-sky-600 dark:border-sky-600'
+                    : 'bg-slate-200 dark:bg-slate-700 border-slate-300 dark:border-slate-600'
                 }`}
               >
                 <span
@@ -304,11 +354,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-slate-200/80">
+            <div className="flex flex-wrap items-end justify-between gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-700">
               <div className="space-y-1">
                 <label
                   htmlFor="critical-volume-input"
-                  className="block text-xs font-semibold text-slate-800"
+                  className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
                   Critical Volume Threshold (tickets)
                 </label>
@@ -322,9 +372,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) => handleThresholdInputChange(e.target.value)}
                     onBlur={handleThresholdBlur}
                     placeholder="e.g. 400"
-                    className="w-32 px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg text-slate-900 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    className="w-32 px-3 py-1.5 text-sm font-mono tabular-nums bg-white dark:bg-[#0F1B2E] border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
                   />
-                  <span className="text-xs text-slate-500">incoming tickets</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">incoming tickets</span>
                 </div>
               </div>
 
@@ -347,8 +397,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       }}
                       className={`px-2 py-1 text-[11px] font-mono tabular-nums rounded-md border transition-colors cursor-pointer ${
                         isActivePreset
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-600'
+                          : 'bg-white dark:bg-[#0F1B2E] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
                     >
                       {preset}
@@ -362,18 +412,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div
               className={`px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
                 !settings.criticalVolumeAlertEnabled
-                  ? 'bg-white border-slate-200 text-slate-600'
+                  ? 'bg-white dark:bg-[#0F1B2E] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   : isAlertTriggered
-                    ? 'bg-red-50 border-red-200 text-red-900'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    ? 'bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-900/70 text-red-900 dark:text-red-200'
+                    : 'bg-emerald-50 dark:bg-emerald-950/45 border-emerald-200 dark:border-emerald-900/70 text-emerald-900 dark:text-emerald-200'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 {settings.criticalVolumeAlertEnabled &&
                   (isAlertTriggered ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   ))}
                 <span className="truncate">
                   Filtered view ({activeScopeLabel}):{' '}
@@ -393,12 +443,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-4">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
           <button
             type="button"
             disabled={isDefault}
             onClick={onResetDefaults}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-40 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset to Defaults
@@ -407,7 +457,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            className="px-4 py-2 text-xs font-medium bg-slate-900 dark:bg-sky-600 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-sky-500 transition-colors cursor-pointer"
           >
             Done
           </button>

@@ -5,8 +5,10 @@ import {
   ChevronRight,
   Download,
   Home,
+  Moon,
   Settings,
   Shield,
+  Sun,
   Upload,
 } from 'lucide-react';
 import type {AppSettings, DataSourceMeta, Granularity, TicketRecord} from './types/ticket';
@@ -16,6 +18,10 @@ import {generateSampleFreshserviceTickets} from './utils/sampleData';
 import {AgentWorkloadView} from './components/views/AgentWorkloadView';
 import {CustomChartBuilderModal} from './components/views/CustomChartBuilderModal';
 import {DataImportModal} from './components/views/DataImportModal';
+import {
+  ExecutiveDashboardView,
+  type ExecutiveDrilldownPatch,
+} from './components/views/ExecutiveDashboardView';
 import {OverviewView} from './components/views/OverviewView';
 import {ResolutionForecastView} from './components/views/ResolutionForecastView';
 import {SettingsModal} from './components/views/SettingsModal';
@@ -29,22 +35,38 @@ import {
   TicketExplorerView,
 } from './components/views/TicketExplorerView';
 
-type ActiveTab = 'overview' | 'workload' | 'forecast' | 'explorer';
+type ActiveTab = 'overview' | 'executive' | 'workload' | 'forecast' | 'explorer';
 
 const DEFAULT_EXPLORER_FILTERS: ExplorerFilterState = {
   search: '',
   group: 'All',
   status: 'All',
+  statusGroup: 'all',
+  agingBucket: 'all',
   priority: 'All',
+  priorityGroup: 'all',
   type: 'All',
   category: 'All',
   agent: 'All',
   source: 'All',
   slaOnly: 'all',
   periodKey: 'All',
+  periodGranularity: undefined,
 };
 
 const SETTINGS_STORAGE_KEY = 'freshops_settings_v1';
+const THEME_STORAGE_KEY = 'freshops_theme_v1';
+export type ThemeMode = 'dark' | 'light';
+
+function loadSavedTheme(): ThemeMode {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
 const DEFAULT_APP_SETTINGS: AppSettings = {
   anomalyDetectionEnabled: true,
   anomalySensitivity: 'standard',
@@ -92,7 +114,7 @@ export default function App() {
   const [tickets, setTickets] = useState<TicketRecord[]>(sampleTickets);
   const [sourceMeta, setSourceMeta] = useState<DataSourceMeta>({
     kind: 'sample',
-    label: 'Sample 26-Week IT Service Desk',
+    label: 'Sample 52-Week IT Service Desk',
     syncedAt: new Date().toISOString(),
     ticketCount: sampleTickets.length,
   });
@@ -111,6 +133,7 @@ export default function App() {
   const [isImportOpen, setIsImportOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [appSettings, setAppSettings] = useState<AppSettings>(loadSavedSettings);
+  const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
   const [isInitialSyncing, setIsInitialSyncing] = useState<boolean>(true);
   const [chartBuilderState, setChartBuilderState] = useState<{
     isOpen: boolean;
@@ -125,6 +148,17 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [appSettings]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   // Auto-sync live Freshservice tickets if server credentials are configured in Secrets
   useEffect(() => {
@@ -298,13 +332,18 @@ export default function App() {
     [scopedTickets, granularity]
   );
 
+  const isExecutiveTab = activeTab === 'executive';
+  const effectiveTickets = isExecutiveTab ? tickets : scopedTickets;
+  const effectiveScopeLabel = isExecutiveTab ? 'All Tickets' : activeScopeLabel;
+  const effectiveHasFilters = !isExecutiveTab && hasGlobalFilters;
+
   const isCriticalVolumeExceeded =
     appSettings.criticalVolumeAlertEnabled &&
     appSettings.criticalVolumeThreshold > 0 &&
-    scopedTickets.length > appSettings.criticalVolumeThreshold;
+    effectiveTickets.length > appSettings.criticalVolumeThreshold;
 
   const criticalVolumeExcess = isCriticalVolumeExceeded
-    ? scopedTickets.length - appSettings.criticalVolumeThreshold
+    ? effectiveTickets.length - appSettings.criticalVolumeThreshold
     : 0;
 
   const weeklyBuckets = useMemo(
@@ -317,17 +356,23 @@ export default function App() {
     setSelectedPeriodKey(null);
   };
 
-  const handleDrillToExplorer = (patch: {
-    periodKey?: string;
-    category?: string;
-    priority?: string;
-    slaOnly?: 'all' | 'breached';
-  }) => {
+  const handleDrillToExplorer = (patch: ExecutiveDrilldownPatch) => {
+    if (activeTab === 'executive') {
+      resetGlobalFilters();
+    }
     setExplorerFilters({
       ...DEFAULT_EXPLORER_FILTERS,
+      group: patch.group ?? 'All',
+      agent: patch.agent ?? 'All',
+      status: patch.status ?? 'All',
+      statusGroup: patch.statusGroup ?? 'all',
+      agingBucket: patch.agingBucket ?? 'all',
       periodKey: patch.periodKey ?? 'All',
+      periodGranularity: patch.periodGranularity,
       category: patch.category ?? 'All',
       priority: patch.priority ?? 'All',
+      priorityGroup: patch.priorityGroup ?? 'all',
+      type: patch.type ?? 'All',
       slaOnly: patch.slaOnly ?? 'all',
     });
     setActiveTab('explorer');
@@ -349,13 +394,13 @@ export default function App() {
   };
 
   const handleExportFilteredCsv = () => {
-    if (scopedTickets.length === 0) return;
-    const csv = exportTicketsToCsv(scopedTickets);
+    if (effectiveTickets.length === 0) return;
+    const csv = exportTicketsToCsv(effectiveTickets);
     const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `freshservice-tickets-${hasGlobalFilters ? 'filtered-' : ''}${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `freshservice-tickets-${effectiveHasFilters ? 'filtered-' : ''}${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -375,6 +420,7 @@ export default function App() {
 
   const navItems: Array<{id: ActiveTab; label: string}> = [
     {id: 'overview', label: 'Overview'},
+    {id: 'executive', label: 'Executive Dashboard'},
     {id: 'workload', label: 'Agent Workload'},
     {id: 'forecast', label: 'Resolution & Forecast'},
     {id: 'explorer', label: 'Ticket Explorer'},
@@ -384,7 +430,7 @@ export default function App() {
 
   const breadcrumbDetails = useMemo(() => {
     const details: string[] = [];
-    if (hasGlobalFilters) {
+    if (effectiveHasFilters) {
       details.push(activeScopeLabel);
     }
     if (activeTab === 'overview' && selectedPeriodKey) {
@@ -395,9 +441,29 @@ export default function App() {
     if (activeTab === 'explorer') {
       const drillParts = [
         explorerFilters.periodKey !== 'All' ? `Period: ${explorerFilters.periodKey}` : null,
+        explorerFilters.group !== 'All' ? `Dept: ${explorerFilters.group}` : null,
         explorerFilters.agent !== 'All' ? `Agent: ${explorerFilters.agent}` : null,
+        explorerFilters.status !== 'All' ? `Status: ${explorerFilters.status}` : null,
+        explorerFilters.statusGroup === 'active'
+          ? 'Active Queue'
+          : explorerFilters.statusGroup === 'closed'
+            ? 'Closed Queue'
+            : null,
+        explorerFilters.agingBucket === 'over_48h'
+          ? 'Aging >48h'
+          : explorerFilters.agingBucket === 'over_7d'
+            ? 'Aging >7d'
+            : explorerFilters.agingBucket === 'breached_open'
+              ? 'Breached & Open'
+              : null,
         explorerFilters.category !== 'All' ? `Category: ${explorerFilters.category}` : null,
         explorerFilters.priority !== 'All' ? `Priority: ${explorerFilters.priority}` : null,
+        explorerFilters.priorityGroup === 'urgent_high'
+          ? 'Urgent & High'
+          : explorerFilters.priorityGroup === 'medium_low'
+            ? 'Medium & Low'
+            : null,
+        explorerFilters.type !== 'All' ? `Type: ${explorerFilters.type}` : null,
         explorerFilters.slaOnly !== 'all' ? `SLA: ${explorerFilters.slaOnly}` : null,
       ].filter(Boolean) as string[];
       if (drillParts.length > 0) {
@@ -406,7 +472,7 @@ export default function App() {
     }
     return details;
   }, [
-    hasGlobalFilters,
+    effectiveHasFilters,
     activeScopeLabel,
     activeTab,
     selectedPeriodKey,
@@ -415,12 +481,12 @@ export default function App() {
   ]);
 
   return (
-    <div className="min-h-screen bg-[#F3F5F8] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-[#F3F5F8] dark:bg-[#09111E] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       {/* Con Fire Crimson & Gold Top Civic Bar */}
       <div className="h-1 bg-[#B91C1C] border-b border-[#D97706]/70" aria-hidden="true" />
 
       {/* Top Bar Contract: Deep Con Fire Navy Header with 3 zones separated by gap-8 */}
-      <header className="bg-[#0B2545] text-white border-b border-[#1D3E6E] sticky top-0 z-30 shadow-xs">
+      <header className="bg-[#0B2545] dark:bg-[#071932] text-white border-b border-[#1D3E6E] sticky top-0 z-30 shadow-xs">
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single text element wordmark */}
           <button
@@ -452,8 +518,22 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Settings & Primary Import/Sync action */}
+          {/* Zone 3: Theme Toggle, Settings & Primary Import/Sync action */}
           <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border bg-[#13315C] border-white/15 text-slate-100 hover:bg-[#1B427A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-sky-200" />
+              )}
+              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsSettingsOpen(true)}
@@ -549,23 +629,29 @@ export default function App() {
                 isCriticalVolumeExceeded ? 'text-[#FCA5A5]' : 'text-[#FCD34D]'
               }`}
             >
-              {scopedTickets.length} active scope tickets
+              {effectiveTickets.length} active scope tickets
             </span>
           </div>
         </div>
       </section>
 
       {/* Workspace Sub-Toolbar (Data context & Global Ticket Filters) */}
-      <div className="bg-[#EDF1F6] border-b border-slate-300/80">
+      <div className="bg-[#EDF1F6] dark:bg-[#0D182A] border-b border-slate-300/80 dark:border-slate-800">
         <div className="max-w-[1440px] mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <span className="font-semibold text-[#0B2545]">Service Desk Portal</span>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <span className="font-semibold text-[#0B2545] dark:text-sky-300">
+              Service Desk Portal
+            </span>
             <span aria-hidden="true">/</span>
-            <span>{navItems.find((n) => n.id === activeTab)?.label}</span>
+            <span className="dark:text-slate-300">
+              {navItems.find((n) => n.id === activeTab)?.label}
+            </span>
             <span aria-hidden="true">·</span>
             <span
               className={`inline-flex items-center gap-1 font-mono tabular-nums ${
-                isCriticalVolumeExceeded ? 'text-red-700 font-semibold' : 'text-slate-700'
+                isCriticalVolumeExceeded
+                  ? 'text-red-700 dark:text-red-400 font-semibold'
+                  : 'text-slate-700 dark:text-slate-300'
               }`}
               title={
                 isCriticalVolumeExceeded
@@ -573,105 +659,111 @@ export default function App() {
                   : undefined
               }
             >
-              {isCriticalVolumeExceeded && <AlertTriangle className="w-3.5 h-3.5 text-red-600" />}
-              {hasGlobalFilters
-                ? `${scopedTickets.length} of ${tickets.length} tickets`
-                : `${scopedTickets.length} tickets`}
+              {isCriticalVolumeExceeded && (
+                <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+              )}
+              {effectiveHasFilters
+                ? `${effectiveTickets.length} of ${tickets.length} tickets`
+                : `${effectiveTickets.length} tickets`}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ExcelMultiSelectFilter
-              label="Group"
-              allLabel="All Groups"
-              pluralLabel="Groups"
-              options={facetOptions.group}
-              selectedValues={groupFilters}
-              onChange={(next) => {
-                setGroupFilters(next);
-                setSelectedPeriodKey(null);
-              }}
-            />
+            {!isExecutiveTab && (
+              <>
+                <ExcelMultiSelectFilter
+                  label="Group"
+                  allLabel="All Groups"
+                  pluralLabel="Groups"
+                  options={facetOptions.group}
+                  selectedValues={groupFilters}
+                  onChange={(next) => {
+                    setGroupFilters(next);
+                    setSelectedPeriodKey(null);
+                  }}
+                />
 
-            <ExcelMultiSelectFilter
-              label="Agent"
-              allLabel="All Agents"
-              pluralLabel="Agents"
-              options={facetOptions.agent}
-              selectedValues={agentFilters}
-              onChange={(next) => {
-                setAgentFilters(next);
-                setSelectedPeriodKey(null);
-              }}
-            />
+                <ExcelMultiSelectFilter
+                  label="Agent"
+                  allLabel="All Agents"
+                  pluralLabel="Agents"
+                  options={facetOptions.agent}
+                  selectedValues={agentFilters}
+                  onChange={(next) => {
+                    setAgentFilters(next);
+                    setSelectedPeriodKey(null);
+                  }}
+                />
 
-            <ExcelMultiSelectFilter
-              label="Priority"
-              allLabel="All Priorities"
-              pluralLabel="Priorities"
-              options={facetOptions.priority}
-              selectedValues={priorityFilters}
-              onChange={(next) => {
-                setPriorityFilters(next);
-                setSelectedPeriodKey(null);
-              }}
-            />
+                <ExcelMultiSelectFilter
+                  label="Priority"
+                  allLabel="All Priorities"
+                  pluralLabel="Priorities"
+                  options={facetOptions.priority}
+                  selectedValues={priorityFilters}
+                  onChange={(next) => {
+                    setPriorityFilters(next);
+                    setSelectedPeriodKey(null);
+                  }}
+                />
 
-            <ExcelMultiSelectFilter
-              label="Status"
-              allLabel="All Statuses"
-              pluralLabel="Statuses"
-              options={facetOptions.status}
-              selectedValues={statusFilters}
-              onChange={(next) => {
-                setStatusFilters(next);
-                setSelectedPeriodKey(null);
-              }}
-            />
+                <ExcelMultiSelectFilter
+                  label="Status"
+                  allLabel="All Statuses"
+                  pluralLabel="Statuses"
+                  options={facetOptions.status}
+                  selectedValues={statusFilters}
+                  onChange={(next) => {
+                    setStatusFilters(next);
+                    setSelectedPeriodKey(null);
+                  }}
+                />
 
-            <ExcelMultiSelectFilter
-              label="Category"
-              allLabel="All Categories"
-              pluralLabel="Categories"
-              options={facetOptions.category}
-              selectedValues={categoryFilters}
-              onChange={(next) => {
-                setCategoryFilters(next);
-                setSelectedPeriodKey(null);
-              }}
-              alignRight
-            />
+                <ExcelMultiSelectFilter
+                  label="Category"
+                  allLabel="All Categories"
+                  pluralLabel="Categories"
+                  options={facetOptions.category}
+                  selectedValues={categoryFilters}
+                  onChange={(next) => {
+                    setCategoryFilters(next);
+                    setSelectedPeriodKey(null);
+                  }}
+                  alignRight
+                />
 
-            <ExcelMultiSelectFilter
-              label="Type"
-              allLabel="All Types"
-              pluralLabel="Types"
-              options={facetOptions.type}
-              selectedValues={typeFilters}
-              onChange={(next) => {
-                setTypeFilters(next);
-                setSelectedPeriodKey(null);
-              }}
-              alignRight
-            />
+                <ExcelMultiSelectFilter
+                  label="Type"
+                  allLabel="All Types"
+                  pluralLabel="Types"
+                  options={facetOptions.type}
+                  selectedValues={typeFilters}
+                  onChange={(next) => {
+                    setTypeFilters(next);
+                    setSelectedPeriodKey(null);
+                  }}
+                  alignRight
+                />
 
-            {hasGlobalFilters && (
-              <button
-                type="button"
-                onClick={resetGlobalFilters}
-                className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Reset
-              </button>
+                {hasGlobalFilters && (
+                  <button
+                    type="button"
+                    onClick={resetGlobalFilters}
+                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </>
             )}
 
             <button
               type="button"
-              disabled={scopedTickets.length === 0}
+              disabled={effectiveTickets.length === 0}
               onClick={handleExportFilteredCsv}
-              title={`Export ${scopedTickets.length} filtered tickets to CSV`}
-              aria-label={`Export ${scopedTickets.length} filtered tickets as CSV`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
+              title={`Export ${effectiveTickets.length} tickets to CSV`}
+              aria-label={`Export ${effectiveTickets.length} tickets as CSV`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
@@ -679,15 +771,15 @@ export default function App() {
 
             <button
               type="button"
-              disabled={scopedTickets.length === 0}
+              disabled={effectiveTickets.length === 0}
               onClick={() =>
                 setChartBuilderState({
                   isOpen: true,
-                  tickets: scopedTickets,
-                  label: activeScopeLabel,
+                  tickets: effectiveTickets,
+                  label: effectiveScopeLabel,
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0B2545] text-white hover:bg-[#13315C] rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0B2545] dark:bg-sky-600 text-white hover:bg-[#13315C] dark:hover:bg-sky-500 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
             >
               <BarChart3 className="w-3.5 h-3.5" />
               Create Chart
@@ -701,7 +793,7 @@ export default function App() {
         {/* Breadcrumb Navigation Trail */}
         <nav
           aria-label="Breadcrumb"
-          className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 text-xs text-slate-500"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400"
         >
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
@@ -710,15 +802,15 @@ export default function App() {
                 onClick={handleReturnToRoot}
                 className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                   activeTab === 'overview' && breadcrumbDetails.length === 0
-                    ? 'font-semibold text-slate-900'
-                    : 'font-medium text-slate-600 hover:text-sky-700'
+                    ? 'font-semibold text-slate-900 dark:text-slate-100'
+                    : 'font-medium text-slate-600 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-400'
                 }`}
               >
                 <Home className="w-3.5 h-3.5" />
                 <span>Dashboard</span>
               </button>
             </li>
-            <li aria-hidden="true" className="text-slate-400">
+            <li aria-hidden="true" className="text-slate-400 dark:text-slate-600">
               <ChevronRight className="w-3.5 h-3.5" />
             </li>
             <li>
@@ -726,12 +818,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleClearCurrentSubContext}
-                  className="font-medium text-slate-600 hover:text-sky-700 transition-colors cursor-pointer"
+                  className="font-medium text-slate-600 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-400 transition-colors cursor-pointer"
                 >
                   {currentViewLabel}
                 </button>
               ) : (
-                <span className="font-semibold text-slate-900" aria-current="page">
+                <span className="font-semibold text-slate-900 dark:text-slate-100" aria-current="page">
                   {currentViewLabel}
                 </span>
               )}
@@ -740,12 +832,16 @@ export default function App() {
               const isLast = idx === breadcrumbDetails.length - 1;
               return (
                 <Fragment key={detail}>
-                  <li aria-hidden="true" className="text-slate-400">
+                  <li aria-hidden="true" className="text-slate-400 dark:text-slate-600">
                     <ChevronRight className="w-3.5 h-3.5" />
                   </li>
                   <li>
                     <span
-                      className={isLast ? 'font-semibold text-slate-900' : 'text-slate-600'}
+                      className={
+                        isLast
+                          ? 'font-semibold text-slate-900 dark:text-slate-100'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }
                       aria-current={isLast ? 'page' : undefined}
                     >
                       {detail}
@@ -760,7 +856,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleReturnToRoot}
-              className="text-xs font-medium text-[#0B2545] hover:text-[#B91C1C] transition-colors cursor-pointer"
+              className="text-xs font-medium text-[#0B2545] dark:text-sky-400 hover:text-[#B91C1C] dark:hover:text-red-400 transition-colors cursor-pointer"
             >
               Back to Root Dashboard
             </button>
@@ -771,17 +867,17 @@ export default function App() {
         {isCriticalVolumeExceeded && (
           <div
             role="alert"
-            className="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-300 text-red-950 flex flex-wrap items-center justify-between gap-3"
+            className="mb-5 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800/80 text-red-950 dark:text-red-100 flex flex-wrap items-center justify-between gap-3"
           >
             <div className="flex items-start sm:items-center gap-2.5 text-xs">
-              <AlertTriangle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5 sm:mt-0" />
+              <AlertTriangle className="w-4 h-4 text-[#B91C1C] dark:text-red-400 shrink-0 mt-0.5 sm:mt-0" />
               <div>
-                <span className="font-semibold text-[#991B1B]">
+                <span className="font-semibold text-[#991B1B] dark:text-red-300">
                   Critical Incoming Volume Alert:
                 </span>{' '}
                 <span>
-                  Current filtered view ({activeScopeLabel}) contains{' '}
-                  <strong className="font-mono tabular-nums">{scopedTickets.length}</strong>{' '}
+                  Current filtered view ({effectiveScopeLabel}) contains{' '}
+                  <strong className="font-mono tabular-nums">{effectiveTickets.length}</strong>{' '}
                   tickets, exceeding your configured limit of{' '}
                   <strong className="font-mono tabular-nums">
                     {appSettings.criticalVolumeThreshold}
@@ -801,7 +897,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsSettingsOpen(true)}
-                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-red-200 text-red-800 hover:bg-red-100/70 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                className="px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 hover:bg-red-100/70 dark:hover:bg-red-900/50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
                 Adjust Threshold
               </button>
@@ -833,6 +929,15 @@ export default function App() {
             onChangeGranularity={handleChangeGranularity}
             selectedPeriodKey={selectedPeriodKey}
             onSelectPeriodKey={setSelectedPeriodKey}
+            onDrillToExplorer={handleDrillToExplorer}
+          />
+        )}
+
+        {activeTab === 'executive' && (
+          <ExecutiveDashboardView
+            tickets={tickets}
+            activeScopeLabel="Organization-Wide"
+            onInspectTicket={setInspectedTicket}
             onDrillToExplorer={handleDrillToExplorer}
           />
         )}
@@ -886,6 +991,8 @@ export default function App() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         settings={appSettings}
+        theme={theme}
+        onChangeTheme={setTheme}
         currentFilteredCount={scopedTickets.length}
         activeScopeLabel={activeScopeLabel}
         onChangeSettings={setAppSettings}
@@ -893,7 +1000,7 @@ export default function App() {
       />
 
       {/* Con Fire Institutional Civic Footer */}
-      <footer className="bg-[#0B2545] text-slate-300 border-t-4 border-[#B91C1C] mt-10">
+      <footer className="bg-[#0B2545] dark:bg-[#071932] text-slate-300 border-t-4 border-[#B91C1C] mt-10">
         <div className="max-w-[1440px] mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-white">

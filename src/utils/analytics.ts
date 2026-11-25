@@ -11,6 +11,7 @@ import type {
   ResourcePlanConfig,
   TicketPriority,
   TicketRecord,
+  TopInsightAnnotation,
   VolumeAnomaly,
 } from '../types/ticket';
 
@@ -34,6 +35,35 @@ export function formatHours(hours: number): string {
   if (hours < 1) return `${Math.round(hours * 60)}m`;
   if (hours < 24) return `${hours.toFixed(1)}h`;
   return `${(hours / 24).toFixed(1)}d`;
+}
+
+export function slicePeriodWindow<T>(
+  items: T[],
+  windowSize: number,
+  offsetFromEnd = 0
+): {
+  visible: T[];
+  startIdx: number;
+  endIdx: number;
+  maxOffset: number;
+} {
+  const total = items.length;
+  if (total === 0) {
+    return {visible: [], startIdx: 0, endIdx: 0, maxOffset: 0};
+  }
+  if (windowSize <= 0 || windowSize >= total) {
+    return {visible: items, startIdx: 0, endIdx: total, maxOffset: 0};
+  }
+  const maxOffset = Math.max(0, total - windowSize);
+  const clampedOffset = Math.max(0, Math.min(maxOffset, offsetFromEnd));
+  const endIdx = total - clampedOffset;
+  const startIdx = Math.max(0, endIdx - windowSize);
+  return {
+    visible: items.slice(startIdx, endIdx),
+    startIdx,
+    endIdx,
+    maxOffset,
+  };
 }
 
 export function getIsoWeekInfo(date: Date): {key: string; label: string; startDate: string; endDate: string} {
@@ -155,6 +185,96 @@ export function buildPeriodBuckets(tickets: TicketRecord[], granularity: Granula
     });
 
   return buckets;
+}
+
+export function findDefaultCurrentPeriodKey(
+  buckets: Array<{key: string}>,
+  granularity: Granularity,
+  referenceDate = new Date()
+): string | null {
+  if (buckets.length === 0) return null;
+  const currentKey = getPeriodInfo(referenceDate, granularity).key;
+  if (buckets.some((b) => b.key === currentKey)) {
+    return currentKey;
+  }
+  return buckets[buckets.length - 1]?.key ?? null;
+}
+
+export function computePercentChange(current: number, previous: number): number | null {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  if (previous === 0) {
+    return current === 0 ? 0 : null;
+  }
+  const raw = ((current - previous) / Math.abs(previous)) * 100;
+  const rounded = Number(raw.toFixed(1));
+  return Object.is(rounded, -0) || Math.abs(rounded) < 0.05 ? 0 : rounded;
+}
+
+export function formatSignedPercent(pct: number): string {
+  const clean = Object.is(pct, -0) || Math.abs(pct) < 0.05 ? 0 : Number(pct.toFixed(1));
+  const absStr = Number.isInteger(clean) ? String(Math.abs(clean)) : Math.abs(clean).toFixed(1);
+  if (clean > 0) return `+${absStr}%`;
+  if (clean < 0) return `-${absStr}%`;
+  return '0%';
+}
+
+export interface WeeklySparklinePoint {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export function buildWeeklyIncomingTrend(
+  tickets: TicketRecord[],
+  weeksCount = 4,
+  anchorDateStr?: string
+): WeeklySparklinePoint[] {
+  if (tickets.length === 0 || weeksCount <= 0) return [];
+
+  let latestDate: Date | null = null;
+  const weekCounts = new Map<string, number>();
+
+  for (const t of tickets) {
+    const d = new Date(t.createdAt);
+    const ts = d.getTime();
+    if (Number.isNaN(ts)) continue;
+    if (!latestDate || ts > latestDate.getTime()) {
+      latestDate = d;
+    }
+    const info = getIsoWeekInfo(d);
+    weekCounts.set(info.key, (weekCounts.get(info.key) || 0) + 1);
+  }
+
+  const parsedAnchor = anchorDateStr ? new Date(`${anchorDateStr}T12:00:00Z`) : null;
+  const effectiveAnchor =
+    parsedAnchor && !Number.isNaN(parsedAnchor.getTime()) ? parsedAnchor : latestDate;
+
+  if (!effectiveAnchor) return [];
+
+  const anchorNoon = new Date(
+    Date.UTC(
+      effectiveAnchor.getUTCFullYear(),
+      effectiveAnchor.getUTCMonth(),
+      effectiveAnchor.getUTCDate(),
+      12,
+      0,
+      0
+    )
+  );
+
+  const points: WeeklySparklinePoint[] = [];
+  for (let offset = weeksCount - 1; offset >= 0; offset--) {
+    const refDate = new Date(anchorNoon);
+    refDate.setUTCDate(anchorNoon.getUTCDate() - offset * 7);
+    const info = getIsoWeekInfo(refDate);
+    points.push({
+      key: info.key,
+      label: info.label,
+      count: weekCounts.get(info.key) ?? 0,
+    });
+  }
+
+  return points;
 }
 
 export function buildCategoryBreakdowns(tickets: TicketRecord[]): CategoryBreakdown[] {
@@ -405,7 +525,8 @@ export function buildDayOfWeekProfile(
 
 export function buildForecastSeries(
   weeklyBuckets: PeriodBucket[],
-  config: ResourcePlanConfig
+  config: ResourcePlanConfig,
+  historyWeeks = 16
 ): {
   series: ForecastPoint[];
   avgWeeklyGrowthRatePct: number;
@@ -420,7 +541,7 @@ export function buildForecastSeries(
       ? weeklyBuckets.slice(0, -1)
       : weeklyBuckets;
 
-  const history = cleanHistory.slice(-16); // Use up to last 16 weeks for responsive trend estimation
+  const history = historyWeeks <= 0 ? cleanHistory : cleanHistory.slice(-historyWeeks);
   const n = history.length;
 
   const teamCapacityHours = Math.max(
@@ -781,3 +902,257 @@ export function detectPeriodAnomalies(
     .slice(0, 4)
     .sort((a, b) => a.periodKey.localeCompare(b.periodKey));
 }
+
+export function buildTopInsights(
+  tickets: TicketRecord[],
+  buckets: PeriodBucket[],
+  granularity: Granularity,
+  sensitivity: AnomalySensitivity = 'standard',
+  visibleBucketsOverride?: PeriodBucket[]
+): TopInsightAnnotation[] {
+  if (tickets.length === 0 || buckets.length === 0) return [];
+
+  const insights: TopInsightAnnotation[] = [];
+  const counts = buckets.map((b) => b.createdCount);
+  const rawAvg = mean(counts);
+  const hasPartialTail =
+    buckets.length >= 5 && buckets[buckets.length - 1].createdCount < rawAvg * 0.45;
+  const fullBuckets = hasPartialTail ? buckets.slice(0, -1) : buckets;
+  const visibleBuckets =
+    visibleBucketsOverride ?? (granularity === 'week' ? buckets.slice(-16) : buckets);
+  const visibleKeys = new Set(visibleBuckets.map((b) => b.key));
+
+  // 1. Department-level sudden volume spike detection across full periods (highlighted within visible chart window)
+  if (fullBuckets.length >= 3) {
+    const deptSet = Array.from(new Set(tickets.map((t) => t.group)));
+    let bestDeptSpike: {
+      dept: string;
+      period: PeriodBucket;
+      count: number;
+      baselineAvg: number;
+      pctLift: number;
+      zScore: number;
+      topCategory: string;
+      urgentHighCount: number;
+      breachedCount: number;
+    } | null = null;
+
+    for (const dept of deptSet) {
+      const deptTicketsAll = tickets.filter((t) => t.group === dept);
+      if (deptTicketsAll.length < 6) continue;
+
+      const series = fullBuckets.map((b) => ({
+        bucket: b,
+        deptTickets: b.tickets.filter((t) => t.group === dept),
+      }));
+      const deptCounts = series.map((s) => s.deptTickets.length);
+      const deptAvg = mean(deptCounts);
+      if (deptAvg <= 0) continue;
+
+      const variance = mean(deptCounts.map((c) => (c - deptAvg) ** 2));
+      const deptStd = Math.max(1, Math.sqrt(variance));
+
+      for (let idx = 0; idx < series.length; idx++) {
+        const s = series[idx];
+        if (!visibleKeys.has(s.bucket.key)) continue;
+        const count = s.deptTickets.length;
+        const zScore = (count - deptAvg) / deptStd;
+        const pctLift = ((count - deptAvg) / deptAvg) * 100;
+        const prevCount = idx > 0 ? series[idx - 1].deptTickets.length : count;
+        const prevJumpPct = prevCount > 0 ? ((count - prevCount) / prevCount) * 100 : 0;
+
+        const qualifies =
+          count - deptAvg >= 2 &&
+          ((zScore >= 1.05 && pctLift >= 25) || (prevJumpPct >= 40 && zScore >= 0.8));
+
+        if (!qualifies) continue;
+
+        // Score favors sharper statistical spikes and more recent periods
+        const recencyBonus = ((idx + 1) / series.length) * 0.35;
+        const score = zScore + recencyBonus;
+        const bestScore = bestDeptSpike
+          ? bestDeptSpike.zScore +
+            ((fullBuckets.findIndex((fb) => fb.key === bestDeptSpike!.period.key) + 1) /
+              series.length) *
+              0.35
+          : -1;
+
+        if (score > bestScore) {
+          const topCats = buildCategoryBreakdowns(s.deptTickets);
+          bestDeptSpike = {
+            dept,
+            period: s.bucket,
+            count,
+            baselineAvg: deptAvg,
+            pctLift,
+            zScore,
+            topCategory: topCats[0]?.category || 'General Support',
+            urgentHighCount: s.deptTickets.filter(
+              (t) => t.priority === 'Urgent' || t.priority === 'High'
+            ).length,
+            breachedCount: s.deptTickets.filter((t) => t.slaBreached).length,
+          };
+        }
+      }
+    }
+
+    if (bestDeptSpike) {
+      const sp = bestDeptSpike;
+      const pctRounded = Math.round(sp.pctLift);
+      insights.push({
+        id: `dept-spike-${sp.dept}-${sp.period.key}`,
+        kind: 'department_spike',
+        categoryLabel: 'Department Spike',
+        severity: sp.zScore >= 1.6 || pctRounded >= 50 ? 'critical' : 'warning',
+        title: `${sp.dept} volume spiked +${pctRounded}% in ${sp.period.label}`,
+        annotation: `${sp.count} tickets vs. ${sp.baselineAvg.toFixed(1)}/${granularity} average — concentrated in ${sp.topCategory} (${sp.urgentHighCount} Urgent/High, ${sp.breachedCount} SLA breaches).`,
+        metricLabel: `+${pctRounded}% (${sp.count})`,
+        periodKey: sp.period.key,
+        periodLabel: sp.period.label,
+        filterPatch: {
+          group: sp.dept,
+          periodKey: sp.period.key,
+        },
+      });
+    }
+  }
+
+  // 2. Overall period anomaly / inflection point annotation
+  const anomalies = detectPeriodAnomalies(visibleBuckets, sensitivity);
+  if (anomalies.length > 0) {
+    const primaryAnomaly = [...anomalies].sort(
+      (a, b) => Math.abs(b.zScore) - Math.abs(a.zScore)
+    )[0];
+    insights.push({
+      id: `volume-anomaly-${primaryAnomaly.periodKey}`,
+      kind: 'volume_anomaly',
+      categoryLabel:
+        primaryAnomaly.cause === 'planned_change' ? 'Change Trend' : 'Volume Anomaly',
+      severity:
+        primaryAnomaly.direction === 'spike' && primaryAnomaly.cause === 'high_impact_incident'
+          ? 'critical'
+          : primaryAnomaly.direction === 'spike'
+            ? 'warning'
+            : 'info',
+      title: `${primaryAnomaly.periodLabel}: ${
+        primaryAnomaly.direction === 'spike' ? 'Volume spike' : 'Volume dip'
+      } (${primaryAnomaly.causeLabel})`,
+      annotation: primaryAnomaly.contextSummary,
+      metricLabel: `${primaryAnomaly.deviationPct >= 0 ? '+' : ''}${primaryAnomaly.deviationPct}% vs avg`,
+      periodKey: primaryAnomaly.periodKey,
+      periodLabel: primaryAnomaly.periodLabel,
+      filterPatch: {
+        periodKey: primaryAnomaly.periodKey,
+      },
+    });
+  } else if (fullBuckets.length >= 2) {
+    const curr = fullBuckets[fullBuckets.length - 1];
+    const prev = fullBuckets[fullBuckets.length - 2];
+    const shiftPct =
+      prev.createdCount > 0
+        ? Math.round(((curr.createdCount - prev.createdCount) / prev.createdCount) * 100)
+        : 0;
+    insights.push({
+      id: `volume-shift-${curr.key}`,
+      kind: 'volume_anomaly',
+      categoryLabel: 'Intake Trend',
+      severity: shiftPct >= 15 ? 'warning' : shiftPct <= -10 ? 'positive' : 'info',
+      title: `${curr.label} ticket volume ${
+        shiftPct >= 0 ? `rose +${shiftPct}%` : `eased ${shiftPct}%`
+      } vs. ${prev.label}`,
+      annotation: `${curr.createdCount} tickets created and ${curr.resolvedCount} resolved (${curr.slaCompliancePct}% SLA compliance).`,
+      metricLabel: `${curr.createdCount} tickets`,
+      periodKey: curr.key,
+      periodLabel: curr.label,
+      filterPatch: {
+        periodKey: curr.key,
+      },
+    });
+  }
+
+  // 3. Department SLA pressure or leading SLA benchmark
+  const deptSlaRows = Array.from(new Set(tickets.map((t) => t.group)))
+    .map((dept) => {
+      const list = tickets.filter((t) => t.group === dept);
+      const breached = list.filter((t) => t.slaBreached).length;
+      const slaPct = list.length > 0 ? Number((((list.length - breached) / list.length) * 100).toFixed(1)) : 100;
+      return {dept, count: list.length, breached, slaPct};
+    })
+    .filter((r) => r.count >= 5);
+
+  const strainedDept = [...deptSlaRows].sort((a, b) => a.slaPct - b.slaPct)[0];
+  if (strainedDept && (strainedDept.slaPct < 92 || strainedDept.breached >= 3)) {
+    insights.push({
+      id: `dept-sla-${strainedDept.dept}`,
+      kind: 'department_sla',
+      categoryLabel: 'Department SLA',
+      severity: strainedDept.slaPct < 84 ? 'critical' : 'warning',
+      title: `${strainedDept.dept} SLA compliance at ${strainedDept.slaPct}%`,
+      annotation: `${strainedDept.breached} of ${strainedDept.count} tickets missed target SLA — highest breach exposure across teams.`,
+      metricLabel: `${strainedDept.breached} breaches`,
+      filterPatch: {
+        group: strainedDept.dept,
+        slaOnly: 'breached',
+      },
+    });
+  } else if (deptSlaRows.length > 0) {
+    const topDept = [...deptSlaRows].sort((a, b) => b.slaPct - a.slaPct || b.count - a.count)[0];
+    insights.push({
+      id: `dept-top-${topDept.dept}`,
+      kind: 'department_sla',
+      categoryLabel: 'SLA Benchmark',
+      severity: 'positive',
+      title: `${topDept.dept} leading SLA performance at ${topDept.slaPct}%`,
+      annotation: `${topDept.count} tickets handled with only ${topDept.breached} SLA misses across the selected scope.`,
+      metricLabel: `${topDept.slaPct}% SLA`,
+      filterPatch: {
+        group: topDept.dept,
+      },
+    });
+  }
+
+  // 4. Category acceleration trend (recent window vs earlier periods)
+  if (fullBuckets.length >= 4) {
+    const splitIdx = Math.max(1, fullBuckets.length - Math.min(3, Math.floor(fullBuckets.length / 3)));
+    const earlierTickets = fullBuckets.slice(0, splitIdx).flatMap((b) => b.tickets);
+    const recentTickets = fullBuckets.slice(splitIdx).flatMap((b) => b.tickets);
+    const earlierPeriods = Math.max(1, splitIdx);
+    const recentPeriods = Math.max(1, fullBuckets.length - splitIdx);
+
+    const allCats = Array.from(new Set(tickets.map((t) => t.category)));
+    let topCatShift: {category: string; pctChange: number; recentRate: number; total: number} | null =
+      null;
+
+    for (const cat of allCats) {
+      const eCount = earlierTickets.filter((t) => t.category === cat).length;
+      const rCount = recentTickets.filter((t) => t.category === cat).length;
+      if (eCount + rCount < 6 || eCount === 0) continue;
+
+      const eRate = eCount / earlierPeriods;
+      const rRate = rCount / recentPeriods;
+      const pctChange = ((rRate - eRate) / eRate) * 100;
+      if (pctChange >= 20 && (!topCatShift || pctChange > topCatShift.pctChange)) {
+        topCatShift = {category: cat, pctChange, recentRate: rRate, total: eCount + rCount};
+      }
+    }
+
+    if (topCatShift) {
+      const pctRounded = Math.round(topCatShift.pctChange);
+      insights.push({
+        id: `cat-trend-${topCatShift.category}`,
+        kind: 'category_trend',
+        categoryLabel: 'Category Trend',
+        severity: pctRounded >= 40 ? 'warning' : 'info',
+        title: `${topCatShift.category} demand up +${pctRounded}% recently`,
+        annotation: `Averaging ${topCatShift.recentRate.toFixed(1)} tickets/${granularity} in recent intervals (${topCatShift.total} total in scope).`,
+        metricLabel: `+${pctRounded}% pace`,
+        filterPatch: {
+          category: topCatShift.category,
+        },
+      });
+    }
+  }
+
+  return insights.slice(0, 4);
+}
+

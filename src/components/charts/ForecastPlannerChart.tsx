@@ -28,7 +28,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
 
   if (series.length === 0) {
     return (
-      <div className="h-72 flex items-center justify-center text-sm text-slate-500">
+      <div className="h-72 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
         Insufficient weekly history to compute forecast.
       </div>
     );
@@ -141,28 +141,28 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
 
   return (
     <div className="relative select-none space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600 dark:text-slate-300">
         {mode === 'volume' ? (
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 bg-slate-900 inline-block" />
+              <span className="w-4 h-0.5 bg-slate-900 dark:bg-slate-200 inline-block" />
               Historical Weekly Volume
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 bg-sky-700 border-b border-dashed border-sky-700 inline-block" />
+              <span className="w-4 h-0.5 bg-sky-700 dark:bg-sky-400 border-b border-dashed border-sky-700 dark:border-sky-400 inline-block" />
               Projected Volume
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 bg-sky-200/75 rounded-xs inline-block" />
+              <span className="w-3 h-3 bg-sky-200/75 dark:bg-sky-500/40 rounded-xs inline-block" />
               80% / 90% Confidence Band
             </span>
             {visibleAnomalies.length > 0 && (
               <>
-                <span className="inline-flex items-center gap-1.5 text-red-700">
+                <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400">
                   <span className="w-2.5 h-2.5 rounded-xs bg-red-600 inline-block" />
                   High-Impact Incident
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-indigo-700">
+                <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
                   <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600 inline-block" />
                   Planned Change
                 </span>
@@ -172,7 +172,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
         ) : (
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-0.5 bg-sky-700 inline-block" />
+              <span className="w-4 h-0.5 bg-sky-700 dark:bg-sky-400 inline-block" />
               Projected Effort Demand (hrs/wk)
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -180,16 +180,16 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
               Current Team Capacity ({series[0].teamCapacityHours} hrs/wk)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 bg-amber-200/70 rounded-xs inline-block" />
+              <span className="w-3 h-3 bg-amber-200/70 dark:bg-amber-400/35 rounded-xs inline-block" />
               Peak P90 Surge Risk
             </span>
             {visibleAnomalies.length > 0 && (
               <>
-                <span className="inline-flex items-center gap-1.5 text-red-700">
+                <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-400">
                   <span className="w-2.5 h-2.5 rounded-xs bg-red-600 inline-block" />
                   High-Impact Incident
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-indigo-700">
+                <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
                   <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600 inline-block" />
                   Planned Change
                 </span>
@@ -205,8 +205,8 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
               onClick={() => setShowAnnotations((prev) => !prev)}
               className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                 showAnnotations
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  ? 'bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-600'
+                  : 'bg-white dark:bg-[#0F1B2E] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
               }`}
             >
               {showAnnotations
@@ -214,7 +214,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
                 : `Show Annotations (${visibleAnomalies.length})`}
             </button>
           )}
-          <span className="text-slate-500">Hover any week for point estimates & staffing FTEs</span>
+          <span className="text-slate-500 dark:text-slate-400">Hover any week for point estimates & staffing FTEs</span>
         </div>
       </div>
 
@@ -224,12 +224,19 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
           const y = padTop + plotH * (1 - t);
           return (
             <g key={t}>
-              <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" strokeWidth="1" />
+              <line
+                x1={padLeft}
+                y1={y}
+                x2={width - padRight}
+                y2={y}
+                className="stroke-slate-200 dark:stroke-slate-800"
+                strokeWidth="1"
+              />
               <text
                 x={padLeft - 8}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
               >
                 {Math.round(yMax * t)}
                 {mode === 'capacity' ? 'h' : ''}
@@ -246,20 +253,20 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
               y={padTop}
               width={xForIdx(series.length - 1) - xForIdx(splitIdx)}
               height={plotH}
-              fill="#F8FAFC"
+              className="fill-slate-50 dark:fill-slate-800/45"
             />
             <line
               x1={xForIdx(splitIdx)}
               y1={padTop}
               x2={xForIdx(splitIdx)}
               y2={padTop + plotH}
-              stroke="#94A3B8"
+              className="stroke-slate-400 dark:stroke-slate-600"
               strokeDasharray="4 4"
             />
             <text
               x={xForIdx(splitIdx) + 6}
               y={padTop + 12}
-              className="fill-slate-500 text-[10px] font-medium"
+              className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium"
             >
               Forecast Horizon
             </text>
@@ -296,7 +303,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
         {/* Historical Line */}
         <polyline
           fill="none"
-          stroke="#0F172A"
+          className="stroke-slate-900 dark:stroke-slate-200"
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -306,7 +313,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
         {/* Forecast Line */}
         <polyline
           fill="none"
-          stroke="#0369A1"
+          className="stroke-[#0369A1] dark:stroke-sky-400"
           strokeWidth="2.4"
           strokeDasharray="6 3"
           strokeLinecap="round"
@@ -322,18 +329,19 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
           const cy = yForVal(val);
           const isOverCap = mode === 'capacity' && p.isForecast && p.deficitHours > 0;
           const anomaly = showAnnotations && !p.isForecast ? anomalyByWeekKey.get(p.weekKey) : undefined;
+          const xStride = Math.max(2, Math.ceil(series.length / 10));
           const showLabel =
-            i === 0 || i === splitIdx || i === series.length - 1 || i % 4 === 0 || Boolean(anomaly);
+            i === 0 || i === splitIdx || i === series.length - 1 || i % xStride === 0 || Boolean(anomaly);
 
-          const dotFill = anomaly
+          const dotFillClass = anomaly
             ? anomaly.cause === 'high_impact_incident'
-              ? '#DC2626'
-              : '#4F46E5'
+              ? 'fill-red-600 dark:fill-red-500'
+              : 'fill-indigo-600 dark:fill-indigo-400'
             : isOverCap
-              ? '#DC2626'
+              ? 'fill-red-600 dark:fill-red-500'
               : p.isForecast
-                ? '#0369A1'
-                : '#0F172A';
+                ? 'fill-[#0369A1] dark:fill-sky-400'
+                : 'fill-slate-900 dark:fill-slate-200';
 
           return (
             <g
@@ -349,7 +357,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
                   y1={padTop}
                   x2={cx}
                   y2={padTop + plotH}
-                  stroke="#CBD5E1"
+                  className="stroke-slate-300 dark:stroke-slate-600"
                   strokeWidth="1"
                 />
               )}
@@ -357,8 +365,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
                 cx={cx}
                 cy={cy}
                 r={hoverIdx === i || anomaly ? 5 : p.isForecast ? 3.5 : 3}
-                fill={dotFill}
-                stroke="#FFFFFF"
+                className={`${dotFillClass} stroke-white dark:stroke-[#0F1B2E]`}
                 strokeWidth="1.5"
               />
               {showLabel && (
@@ -369,11 +376,11 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
                   className={`text-[10px] font-mono tabular-nums ${
                     anomaly
                       ? anomaly.cause === 'high_impact_incident'
-                        ? 'fill-red-700 font-semibold'
-                        : 'fill-indigo-700 font-semibold'
+                        ? 'fill-red-700 dark:fill-red-400 font-semibold'
+                        : 'fill-indigo-700 dark:fill-indigo-400 font-semibold'
                       : p.isForecast
-                        ? 'fill-sky-700 font-medium'
-                        : 'fill-slate-500'
+                        ? 'fill-sky-700 dark:fill-sky-400 font-medium'
+                        : 'fill-slate-500 dark:fill-slate-400'
                   }`}
                 >
                   {p.weekKey.slice(5)}
@@ -387,8 +394,6 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
         {placedAnnotations.map(({anomaly, idx, cx, cy, labelX, labelY, boxWidth}) => {
           const isIncident = anomaly.cause === 'high_impact_incident';
           const strokeColor = isIncident ? '#DC2626' : '#4F46E5';
-          const fillBg = isIncident ? '#FEF2F2' : '#EEF2FF';
-          const textColor = isIncident ? '#991B1B' : '#3730A3';
           const boxHeight = 16;
           const stemStartY = Math.max(labelY + boxHeight / 2 + 1, labelY + 8);
           const markerY = Math.max(padTop + 4, cy - 8);
@@ -427,16 +432,22 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
                 width={boxWidth}
                 height={boxHeight}
                 rx={4}
-                fill={fillBg}
-                stroke={strokeColor}
+                className={
+                  isIncident
+                    ? 'fill-red-50 dark:fill-red-950 stroke-red-600 dark:stroke-red-500'
+                    : 'fill-indigo-50 dark:fill-indigo-950 stroke-indigo-600 dark:stroke-indigo-400'
+                }
                 strokeWidth="1"
               />
               <text
                 x={labelX}
                 y={labelY + 3.5}
                 textAnchor="middle"
-                fill={textColor}
-                className="text-[9.5px] font-semibold font-mono tabular-nums"
+                className={`text-[9.5px] font-semibold font-mono tabular-nums ${
+                  isIncident
+                    ? 'fill-red-800 dark:fill-red-200'
+                    : 'fill-indigo-800 dark:fill-indigo-200'
+                }`}
               >
                 {anomaly.shortTag}
               </text>
@@ -446,7 +457,7 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
       </svg>
 
       {hovered && (
-        <div className="px-3 py-2 bg-slate-900 text-slate-100 rounded-lg text-xs space-y-1">
+        <div className="px-3 py-2 bg-slate-900 dark:bg-slate-950 border border-slate-800 text-slate-100 rounded-lg text-xs space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="font-medium">
               {hovered.weekLabel} {hovered.isForecast ? '· Forecast' : '· Historical'}
@@ -490,27 +501,27 @@ export const ForecastPlannerChart: React.FC<ForecastPlannerChartProps> = ({
       )}
 
       {hasAnnotations && (
-        <div className="pt-2 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {visibleAnomalies.map((a) => {
             const isIncident = a.cause === 'high_impact_incident';
             return (
               <div
                 key={a.periodKey}
-                className="p-2.5 rounded-lg bg-slate-50/80 border border-slate-200 text-left"
+                className="p-2.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 text-left"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-slate-900">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {a.periodLabel} · Historical {a.direction === 'spike' ? 'Spike' : 'Dip'}
                   </span>
                   <span
                     className={`font-mono tabular-nums font-semibold ${
-                      isIncident ? 'text-red-700' : 'text-indigo-700'
+                      isIncident ? 'text-red-700 dark:text-red-400' : 'text-indigo-700 dark:text-indigo-400'
                     }`}
                   >
                     {a.causeLabel} ({a.deviationPct >= 0 ? `+${a.deviationPct}%` : `${a.deviationPct}%`})
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">{a.contextSummary}</p>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">{a.contextSummary}</p>
               </div>
             );
           })}

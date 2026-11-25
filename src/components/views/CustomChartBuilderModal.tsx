@@ -222,23 +222,23 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/40 dark:bg-slate-950/75 flex items-center justify-center p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Create Chart from Filtered View"
     >
       <div
-        className="w-full max-w-5xl max-h-[92vh] bg-white border border-slate-200 rounded-xl p-6 overflow-y-auto space-y-5"
+        className="w-full max-w-5xl max-h-[92vh] bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-xl p-6 overflow-y-auto space-y-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h2 className="text-base font-display font-semibold text-slate-900">
+            <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
               Create Chart from Filtered View
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
               Source: {viewLabel} · {tickets.length} tickets
             </p>
           </div>
@@ -247,7 +247,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
               type="button"
               disabled={aggregated.length === 0}
               onClick={handleDownloadSvg}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg disabled:opacity-40 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg disabled:opacity-40 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Download SVG
@@ -256,7 +256,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
               type="button"
               onClick={onClose}
               aria-label="Close chart builder"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -264,16 +264,16 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
         </div>
 
         {/* Builder Configuration Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pb-4 border-b border-slate-100">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <label htmlFor="chart-kind" className="block text-xs font-medium text-slate-600 mb-1">
+            <label htmlFor="chart-kind" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
               Chart Type
             </label>
             <select
               id="chart-kind"
               value={chartKind}
               onChange={(e) => setChartKind(e.target.value as ChartKind)}
-              className="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-900"
+              className="w-full text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-slate-100"
             >
               <option value="bar">Bar Chart</option>
               <option value="stacked">Stacked Bar (by Count)</option>
@@ -283,14 +283,14 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
           </div>
 
           <div>
-            <label htmlFor="chart-groupby" className="block text-xs font-medium text-slate-600 mb-1">
+            <label htmlFor="chart-groupby" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
               Group By (Dimension)
             </label>
             <select
               id="chart-groupby"
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value as DimensionKey)}
-              className="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-900"
+              className="w-full text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-slate-100"
             >
               {Object.entries(DIMENSION_LABELS).map(([k, label]) => (
                 <option key={k} value={k}>
@@ -302,14 +302,14 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
 
           {chartKind === 'stacked' ? (
             <div>
-              <label htmlFor="chart-stackby" className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="chart-stackby" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Stack / Split By
               </label>
               <select
                 id="chart-stackby"
                 value={stackBy}
                 onChange={(e) => setStackBy(e.target.value as DimensionKey)}
-                className="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-900"
+                className="w-full text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-slate-100"
               >
                 {(Object.entries(DIMENSION_LABELS) as Array<[DimensionKey, string]>)
                   .filter(([k]) => k !== 'week' && k !== 'month' && k !== groupBy)
@@ -322,14 +322,14 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
             </div>
           ) : (
             <div>
-              <label htmlFor="chart-measure" className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="chart-measure" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Measure (Metric)
               </label>
               <select
                 id="chart-measure"
                 value={measure}
                 onChange={(e) => setMeasure(e.target.value as MeasureKey)}
-                className="w-full text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-900"
+                className="w-full text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-slate-100"
               >
                 {Object.entries(MEASURE_LABELS).map(([k, label]) => (
                   <option key={k} value={k}>
@@ -341,7 +341,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
           )}
 
           <div>
-            <label htmlFor="chart-title-input" className="block text-xs font-medium text-slate-600 mb-1">
+            <label htmlFor="chart-title-input" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
               Chart Title
             </label>
             <input
@@ -350,24 +350,24 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
               placeholder="Auto-generated title"
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-900 placeholder:text-slate-400"
+              className="w-full text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
             />
           </div>
         </div>
 
         {/* Rendered Visualization */}
         {aggregated.length === 0 ? (
-          <div className="py-16 text-center text-sm text-slate-500">
+          <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
             No tickets available in this filtered view to plot.
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <h3 className="text-sm font-display font-semibold text-slate-900">
+              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
                 {effectiveTitle}
               </h3>
               {chartKind === 'stacked' && (
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
                   {stackSeriesKeys.map((sk, idx) => (
                     <span key={sk} className="inline-flex items-center gap-1.5">
                       <span
@@ -424,7 +424,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                       x="140"
                       y="136"
                       textAnchor="middle"
-                      className="fill-slate-900 text-xl font-bold font-mono tabular-nums"
+                      className="fill-slate-900 dark:fill-slate-100 text-xl font-bold font-mono tabular-nums"
                     >
                       {hoveredIdx !== null && aggregated[hoveredIdx]
                         ? formatMeasureValue(aggregated[hoveredIdx].value, measure)
@@ -434,7 +434,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                       x="140"
                       y="156"
                       textAnchor="middle"
-                      className="fill-slate-500 text-[11px]"
+                      className="fill-slate-500 dark:fill-slate-400 text-[11px]"
                     >
                       {hoveredIdx !== null && aggregated[hoveredIdx]
                         ? aggregated[hoveredIdx].label.slice(0, 20)
@@ -450,7 +450,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                       onMouseEnter={() => setHoveredIdx(idx)}
                       onMouseLeave={() => setHoveredIdx(null)}
                       className={`flex items-center justify-between text-xs px-2.5 py-1.5 rounded-md ${
-                        hoveredIdx === idx ? 'bg-slate-100' : ''
+                        hoveredIdx === idx ? 'bg-slate-100 dark:bg-slate-800/80' : ''
                       }`}
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
@@ -458,9 +458,9 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                           className="w-2.5 h-2.5 rounded-xs shrink-0"
                           style={{backgroundColor: PALETTE[idx % PALETTE.length]}}
                         />
-                        <span className="font-medium text-slate-800 truncate">{item.label}</span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{item.label}</span>
                       </span>
-                      <span className="font-mono tabular-nums text-slate-700 shrink-0">
+                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 shrink-0">
                         {formatMeasureValue(item.value, measure)} (
                         {((item.value / totalSum) * 100).toFixed(1)}%)
                       </span>
@@ -472,7 +472,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${width} ${height}`}
-                className="w-full h-auto overflow-visible bg-white"
+                className="w-full h-auto overflow-visible bg-white dark:bg-[#0F1B2E] rounded-lg"
               >
                 {/* Gridlines */}
                 {[0, 0.25, 0.5, 0.75, 1].map((t) => {
@@ -485,14 +485,14 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                         y1={y}
                         x2={width - padRight}
                         y2={y}
-                        stroke="#E2E8F0"
+                        className="stroke-slate-200 dark:stroke-slate-800"
                         strokeWidth="1"
                       />
                       <text
                         x={padLeft - 8}
                         y={y + 4}
                         textAnchor="end"
-                        className="fill-slate-400 text-[10px] font-mono tabular-nums"
+                        className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
                       >
                         {formatMeasureValue(tickVal, chartKind === 'stacked' ? 'count' : measure)}
                       </text>
@@ -504,7 +504,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                   <>
                     <polyline
                       fill="none"
-                      stroke="#0F4C81"
+                      className="stroke-[#0F4C81] dark:stroke-sky-400"
                       strokeWidth="2.4"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -535,15 +535,14 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                             cx={x}
                             cy={y}
                             r={hoveredIdx === idx ? 5.5 : 3.8}
-                            fill="#0F4C81"
-                            stroke="#FFFFFF"
+                            className="fill-[#0F4C81] dark:fill-sky-400 stroke-white dark:stroke-[#0F1B2E]"
                             strokeWidth="1.5"
                           />
                           <text
                             x={x}
                             y={y - 10}
                             textAnchor="middle"
-                            className="fill-slate-700 text-[10px] font-mono tabular-nums"
+                            className="fill-slate-700 dark:fill-slate-200 text-[10px] font-mono tabular-nums"
                           >
                             {formatMeasureValue(d.value, measure)}
                           </text>
@@ -551,7 +550,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                             x={x}
                             y={height - 20}
                             textAnchor="middle"
-                            className="fill-slate-500 text-[10px]"
+                            className="fill-slate-500 dark:fill-slate-400 text-[10px]"
                           >
                             {d.label.length > 11 ? `${d.label.slice(0, 10)}…` : d.label}
                           </text>
@@ -594,7 +593,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                             x={x + barW / 2}
                             y={padTop + plotH - (d.count / yMax) * plotH - 6}
                             textAnchor="middle"
-                            className="fill-slate-700 text-[10px] font-mono tabular-nums"
+                            className="fill-slate-700 dark:fill-slate-200 text-[10px] font-mono tabular-nums"
                           >
                             {d.count}
                           </text>
@@ -602,7 +601,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                             x={x + barW / 2}
                             y={height - 20}
                             textAnchor="middle"
-                            className="fill-slate-500 text-[10px]"
+                            className="fill-slate-500 dark:fill-slate-400 text-[10px]"
                           >
                             {d.label.length > 11 ? `${d.label.slice(0, 10)}…` : d.label}
                           </text>
@@ -624,13 +623,17 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                           width={barW}
                           height={Math.max(2, barH)}
                           rx={3}
-                          fill={hoveredIdx === idx ? '#0369A1' : '#0F4C81'}
+                          className={
+                            hoveredIdx === idx
+                              ? 'fill-[#0369A1] dark:fill-sky-400'
+                              : 'fill-[#0F4C81] dark:fill-sky-500'
+                          }
                         />
                         <text
                           x={x + barW / 2}
                           y={y - 6}
                           textAnchor="middle"
-                          className="fill-slate-700 text-[10px] font-mono tabular-nums"
+                          className="fill-slate-700 dark:fill-slate-200 text-[10px] font-mono tabular-nums"
                         >
                           {formatMeasureValue(d.value, measure)}
                         </text>
@@ -638,7 +641,7 @@ export const CustomChartBuilderModal: React.FC<CustomChartBuilderModalProps> = (
                           x={x + barW / 2}
                           y={height - 20}
                           textAnchor="middle"
-                          className="fill-slate-500 text-[10px]"
+                          className="fill-slate-500 dark:fill-slate-400 text-[10px]"
                         >
                           {d.label.length > 11 ? `${d.label.slice(0, 10)}…` : d.label}
                         </text>

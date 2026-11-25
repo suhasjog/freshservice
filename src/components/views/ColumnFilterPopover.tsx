@@ -149,23 +149,23 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
     <div
       ref={containerRef}
       onClick={(e) => e.stopPropagation()}
-      className={`absolute top-full mt-1.5 z-40 w-72 bg-white border border-slate-300 rounded-xl shadow-lg p-3 text-left font-sans normal-case font-normal ${
+      className={`absolute top-full mt-1.5 z-40 w-72 bg-white dark:bg-[#0F1B2E] border border-slate-300 dark:border-slate-700 rounded-xl shadow-lg p-3 text-left font-sans normal-case font-normal ${
         alignRight ? 'right-0' : 'left-0'
       }`}
     >
-      <div className="text-xs font-semibold text-slate-900 pb-2 border-b border-slate-100 flex items-center justify-between">
+      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 pb-2 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <span>{columnLabel}</span>
         <button
           type="button"
           onClick={handleClearColumn}
-          className="text-[11px] font-medium text-sky-700 hover:underline cursor-pointer"
+          className="text-[11px] font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
         >
           Clear filter
         </button>
       </div>
 
       {/* Excel-style Quick Sort */}
-      <div className="py-2 border-b border-slate-100 space-y-1">
+      <div className="py-2 border-b border-slate-100 dark:border-slate-800 space-y-1">
         <button
           type="button"
           onClick={() => {
@@ -174,8 +174,8 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
           }}
           className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
             sortDir === 'asc'
-              ? 'bg-sky-50 text-sky-800 font-medium'
-              : 'text-slate-700 hover:bg-slate-50'
+              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-medium'
+              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
           }`}
         >
           <span className="inline-flex items-center gap-2">
@@ -192,8 +192,8 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
           }}
           className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
             sortDir === 'desc'
-              ? 'bg-sky-50 text-sky-800 font-medium'
-              : 'text-slate-700 hover:bg-slate-50'
+              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-medium'
+              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
           }`}
         >
           <span className="inline-flex items-center gap-2">
@@ -206,8 +206,8 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
 
       {/* Type-specific Range / Contains Filter */}
       {dataType === 'text' && (
-        <div className="py-2 border-b border-slate-100">
-          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+        <div className="py-2 border-b border-slate-100 dark:border-slate-800">
+          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
             Text contains
           </label>
           <input
@@ -215,14 +215,14 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
             value={textContains}
             onChange={(e) => setTextContains(e.target.value)}
             placeholder="Filter matching text..."
-            className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
         </div>
       )}
 
       {dataType === 'number' && (
-        <div className="py-2 border-b border-slate-100">
-          <div className="text-[11px] font-medium text-slate-500 mb-1">Numeric range</div>
+        <div className="py-2 border-b border-slate-100 dark:border-slate-800">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Numeric range</div>
           <div className="grid grid-cols-2 gap-2">
             <input
               type="number"
@@ -231,7 +231,7 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
               onChange={(e) => setMinNumber(e.target.value)}
               placeholder="Min"
               aria-label="Minimum value"
-              className="w-full px-2 py-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md text-slate-900"
+              className="w-full px-2 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
             />
             <input
               type="number"
@@ -240,29 +240,29 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
               onChange={(e) => setMaxNumber(e.target.value)}
               placeholder="Max"
               aria-label="Maximum value"
-              className="w-full px-2 py-1 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md text-slate-900"
+              className="w-full px-2 py-1 text-xs font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
       )}
 
       {dataType === 'date' && (
-        <div className="py-2 border-b border-slate-100">
-          <div className="text-[11px] font-medium text-slate-500 mb-1">Date range</div>
+        <div className="py-2 border-b border-slate-100 dark:border-slate-800">
+          <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Date range</div>
           <div className="grid grid-cols-2 gap-2">
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               aria-label="From date"
-              className="w-full px-1.5 py-1 text-[11px] font-mono bg-slate-50 border border-slate-200 rounded-md text-slate-900"
+              className="w-full px-1.5 py-1 text-[11px] font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
             />
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               aria-label="To date"
-              className="w-full px-1.5 py-1 text-[11px] font-mono bg-slate-50 border border-slate-200 rounded-md text-slate-900"
+              className="w-full px-1.5 py-1 text-[11px] font-mono bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -271,67 +271,67 @@ export const ColumnFilterPopover: React.FC<ColumnFilterPopoverProps> = ({
       {/* Search & Multi-select Distinct Values Checklist */}
       <div className="pt-2 space-y-2">
         <div className="relative">
-          <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3 h-3 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={valueSearch}
             onChange={(e) => setValueSearch(e.target.value)}
             placeholder="Search values..."
             aria-label={`Search ${columnLabel} values`}
-            className="w-full pl-7 pr-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="w-full pl-7 pr-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
         </div>
 
-        <label className="flex items-center gap-2 px-1 py-1 text-xs font-medium text-slate-800 cursor-pointer hover:bg-slate-50 rounded">
+        <label className="flex items-center gap-2 px-1 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800 rounded">
           <input
             type="checkbox"
             checked={allVisibleSelected}
             onChange={toggleSelectAllVisible}
-            className="accent-sky-700 rounded cursor-pointer"
+            className="accent-sky-700 dark:accent-sky-500 rounded cursor-pointer"
           />
           <span>(Select All{valueSearch ? ' Search Results' : ''})</span>
         </label>
 
-        <div className="max-h-44 overflow-y-auto divide-y divide-slate-50 border border-slate-100 rounded-md p-1">
+        <div className="max-h-44 overflow-y-auto divide-y divide-slate-50 dark:divide-slate-800/60 border border-slate-100 dark:border-slate-800 rounded-md p-1">
           {visibleItems.length > 0 ? (
             visibleItems.map((item) => (
               <label
                 key={item.value}
-                className="flex items-center justify-between gap-2 px-1.5 py-1 text-xs text-slate-700 hover:bg-slate-50 rounded cursor-pointer"
+                className="flex items-center justify-between gap-2 px-1.5 py-1 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <input
                     type="checkbox"
                     checked={selectedSet.has(item.value)}
                     onChange={() => toggleValue(item.value)}
-                    className="accent-sky-700 rounded shrink-0 cursor-pointer"
+                    className="accent-sky-700 dark:accent-sky-500 rounded shrink-0 cursor-pointer"
                   />
                   <span className="truncate">{item.value}</span>
                 </span>
-                <span className="font-mono tabular-nums text-[11px] text-slate-400 shrink-0">
+                <span className="font-mono tabular-nums text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
                   {item.count}
                 </span>
               </label>
             ))
           ) : (
-            <div className="py-4 text-center text-xs text-slate-400">No matching values</div>
+            <div className="py-4 text-center text-xs text-slate-400 dark:text-slate-500">No matching values</div>
           )}
         </div>
       </div>
 
       {/* Footer Actions */}
-      <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+      <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"
+          className="px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md cursor-pointer"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={handleApply}
-          className="px-3.5 py-1.5 text-xs font-medium bg-sky-700 text-white hover:bg-sky-800 rounded-md cursor-pointer"
+          className="px-3.5 py-1.5 text-xs font-medium bg-sky-700 dark:bg-sky-600 text-white hover:bg-sky-800 dark:hover:bg-sky-500 rounded-md cursor-pointer"
         >
           OK
         </button>

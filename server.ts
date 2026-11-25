@@ -418,13 +418,14 @@ async function startServer() {
     }
 
     try {
+      const lookbackSince = new Date(Date.now() - 400 * 86400_000).toISOString();
       const [rawTickets, rawAgents, rawGroups] = await Promise.all([
         fetchFreshservicePaginated<FreshserviceTicketRaw>(
           host,
           apiKey,
-          '/api/v2/tickets?include=stats,requester',
+          `/api/v2/tickets?include=stats,requester&updated_since=${encodeURIComponent(lookbackSince)}`,
           'tickets',
-          5
+          15
         ),
         fetchFreshservicePaginated<FreshserviceAgentRaw>(host, apiKey, '/api/v2/agents', 'agents', 3).catch(
           () => [] as FreshserviceAgentRaw[]

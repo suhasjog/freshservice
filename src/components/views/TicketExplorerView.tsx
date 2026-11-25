@@ -23,13 +23,17 @@ export interface ExplorerFilterState {
   search: string;
   group: string;
   status: string;
+  statusGroup?: 'all' | 'active' | 'closed';
+  agingBucket?: 'all' | 'over_48h' | 'over_7d' | 'breached_open';
   priority: string;
+  priorityGroup?: 'all' | 'urgent_high' | 'medium_low';
   type: string;
   category: string;
   agent: string;
   source: string;
   slaOnly: 'all' | 'breached' | 'met';
   periodKey: string;
+  periodGranularity?: Granularity;
 }
 
 interface TicketExplorerViewProps {
@@ -181,18 +185,21 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   const [page, setPage] = useState<number>(1);
   const pageSize = 25;
 
+  const effectiveGranularity = filters.periodGranularity || granularity;
+
   const uniquePeriods = useMemo(() => {
     const map = new Map<string, string>();
     for (const t of tickets) {
-      const info = getPeriodInfo(new Date(t.createdAt), granularity);
+      const info = getPeriodInfo(new Date(t.createdAt), effectiveGranularity);
       map.set(info.key, info.label);
     }
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
-  }, [tickets, granularity]);
+  }, [tickets, effectiveGranularity]);
 
-  // First apply top/drilldown filters (from Overview/Workload or search/period bar)
+  // First apply top/drilldown filters (from Overview/Executive/Workload or search/period bar)
   const baseFiltered = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
+    const nowMs = Date.now();
     return tickets.filter((t) => {
       if (q) {
         const hay = `${t.id} ${t.subject} ${t.agent} ${t.group} ${t.requester} ${t.requesterEmail || ''} ${t.category} ${t.type} ${t.source}`.toLowerCase();
@@ -200,7 +207,35 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       }
       if (filters.group !== 'All' && t.group !== filters.group) return false;
       if (filters.status !== 'All' && t.status !== filters.status) return false;
+      if (filters.statusGroup === 'active' && t.status !== 'Open' && t.status !== 'Pending') {
+        return false;
+      }
+      if (filters.statusGroup === 'closed' && t.status !== 'Resolved' && t.status !== 'Closed') {
+        return false;
+      }
+      if (filters.agingBucket && filters.agingBucket !== 'all') {
+        const isActive = t.status === 'Open' || t.status === 'Pending';
+        if (!isActive) return false;
+        const ageHrs = (nowMs - new Date(t.createdAt).getTime()) / 3600_000;
+        if (filters.agingBucket === 'over_48h' && ageHrs <= 48) return false;
+        if (filters.agingBucket === 'over_7d' && ageHrs <= 7 * 24) return false;
+        if (filters.agingBucket === 'breached_open' && !t.slaBreached) return false;
+      }
       if (filters.priority !== 'All' && t.priority !== filters.priority) return false;
+      if (
+        filters.priorityGroup === 'urgent_high' &&
+        t.priority !== 'Urgent' &&
+        t.priority !== 'High'
+      ) {
+        return false;
+      }
+      if (
+        filters.priorityGroup === 'medium_low' &&
+        t.priority !== 'Medium' &&
+        t.priority !== 'Low'
+      ) {
+        return false;
+      }
       if (filters.type !== 'All' && t.type !== filters.type) return false;
       if (filters.category !== 'All' && t.category !== filters.category) return false;
       if (filters.agent !== 'All' && t.agent !== filters.agent) return false;
@@ -208,12 +243,12 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       if (filters.slaOnly === 'breached' && !t.slaBreached) return false;
       if (filters.slaOnly === 'met' && t.slaBreached) return false;
       if (filters.periodKey !== 'All') {
-        const pInfo = getPeriodInfo(new Date(t.createdAt), granularity);
+        const pInfo = getPeriodInfo(new Date(t.createdAt), effectiveGranularity);
         if (pInfo.key !== filters.periodKey) return false;
       }
       return true;
     });
-  }, [tickets, filters, granularity]);
+  }, [tickets, filters, effectiveGranularity]);
 
   // Build distinct values per column from baseFiltered (excluding that column's own rule for Excel cascading feel)
   const getDistinctValuesForColumn = (targetKey: ColumnKey) => {
@@ -320,7 +355,10 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
     filters.search !== '' ||
     filters.group !== 'All' ||
     filters.status !== 'All' ||
+    (filters.statusGroup !== undefined && filters.statusGroup !== 'all') ||
+    (filters.agingBucket !== undefined && filters.agingBucket !== 'all') ||
     filters.priority !== 'All' ||
+    (filters.priorityGroup !== undefined && filters.priorityGroup !== 'all') ||
     filters.type !== 'All' ||
     filters.category !== 'All' ||
     filters.agent !== 'All' ||
@@ -335,13 +373,17 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       search: '',
       group: 'All',
       status: 'All',
+      statusGroup: 'all',
+      agingBucket: 'all',
       priority: 'All',
+      priorityGroup: 'all',
       type: 'All',
       category: 'All',
       agent: 'All',
       source: 'All',
       slaOnly: 'all',
       periodKey: 'All',
+      periodGranularity: undefined,
     });
     setColumnRules({});
     setOpenFilterCol(null);
@@ -360,26 +402,43 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   };
 
   const activeDrilldownSummary = [
-    filters.group !== 'All' ? `Group: ${filters.group}` : null,
+    filters.group !== 'All' ? `Department: ${filters.group}` : null,
     filters.agent !== 'All' ? `Agent: ${filters.agent}` : null,
     filters.category !== 'All' ? `Category: ${filters.category}` : null,
     filters.priority !== 'All' ? `Priority: ${filters.priority}` : null,
+    filters.priorityGroup === 'urgent_high'
+      ? 'Priority Tier: Urgent & High'
+      : filters.priorityGroup === 'medium_low'
+        ? 'Priority Tier: Medium & Low'
+        : null,
     filters.status !== 'All' ? `Status: ${filters.status}` : null,
+    filters.statusGroup === 'active'
+      ? 'Queue: Active (Open & Pending)'
+      : filters.statusGroup === 'closed'
+        ? 'Queue: Closed & Resolved'
+        : null,
+    filters.agingBucket === 'over_48h'
+      ? 'Aging: Open > 48h'
+      : filters.agingBucket === 'over_7d'
+        ? 'Aging: Open > 7 days'
+        : filters.agingBucket === 'breached_open'
+          ? 'Risk: SLA Breached & Still Open'
+          : null,
     filters.type !== 'All' ? `Type: ${filters.type}` : null,
     filters.source !== 'All' ? `Source: ${filters.source}` : null,
     filters.slaOnly !== 'all' ? `SLA: ${filters.slaOnly}` : null,
-    filters.periodKey !== 'All' ? `Period: ${filters.periodKey}` : null,
+    filters.periodKey !== 'All' ? `Period (${effectiveGranularity}): ${filters.periodKey}` : null,
   ].filter(Boolean) as string[];
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+    <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
       {/* Header & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-display font-semibold text-slate-900">
+          <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
             Ticket Explorer
           </h2>
-          <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
             Showing {sorted.length} of {tickets.length} tickets
             {activeColumnFilterCount > 0 ? ` · ${activeColumnFilterCount} column filter(s) active` : ''}
           </p>
@@ -390,7 +449,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
             <button
               type="button"
               onClick={handleResetAll}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
               Clear all filters
@@ -408,7 +467,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                     : `Ticket Explorer (All ${sorted.length} tickets)`
                 )
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-sky-700 text-white hover:bg-sky-800 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-sky-700 dark:bg-sky-600 text-white hover:bg-sky-800 dark:hover:bg-sky-500 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
             >
               <BarChart3 className="w-3.5 h-3.5" />
               Create Chart
@@ -417,7 +476,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
           <button
             type="button"
             onClick={handleDownloadCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Download CSV
@@ -428,7 +487,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       {/* Quick Search + Period Bar + Drilldown Context */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={filters.search}
@@ -438,7 +497,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
             }}
             placeholder="Quick search across all columns..."
             aria-label="Search tickets"
-            className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
         </div>
 
@@ -449,9 +508,9 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
             setPage(1);
           }}
           aria-label="Filter by period"
-          className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-800"
+          className="text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2 text-slate-800 dark:text-slate-100"
         >
-          <option value="All">All {granularity}s</option>
+          <option value="All">All {effectiveGranularity}s</option>
           {uniquePeriods.map(([key, label]) => (
             <option key={key} value={key}>
               {label}
@@ -459,23 +518,23 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
           ))}
         </select>
 
-        <span className="text-xs text-slate-500 ml-auto">
+        <span className="text-xs text-slate-500 dark:text-slate-400 ml-auto">
           Click any column title to sort · Click <Filter className="w-3 h-3 inline -mt-0.5" /> on any column for Excel filters
         </span>
       </div>
 
       {activeDrilldownSummary.length > 0 && (
-        <div className="text-xs text-slate-600 flex flex-wrap items-center gap-2 py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-lg">
-          <span className="font-medium text-slate-800">Active drill-down:</span>
+        <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-2 py-1.5 px-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg">
+          <span className="font-medium text-slate-800 dark:text-slate-100">Active drill-down:</span>
           <span>{activeDrilldownSummary.join(' · ')}</span>
         </div>
       )}
 
       {/* Excel-style Sortable & Filterable Data Grid */}
-      <div className="overflow-x-auto border-t border-slate-200 min-h-[380px]">
+      <div className="overflow-x-auto border-t border-slate-200 dark:border-slate-800 min-h-[380px]">
         <table className="w-full text-xs text-left border-collapse">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600">
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300">
               {COLUMNS.map((col, idx) => {
                 const isSorted = sortColumn === col.key;
                 const hasRule = Boolean(columnRules[col.key]);
@@ -497,20 +556,20 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                       <button
                         type="button"
                         onClick={() => toggleSortColumn(col.key)}
-                        className={`inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer ${
-                          isSorted ? 'text-slate-900 font-semibold' : ''
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white cursor-pointer ${
+                          isSorted ? 'text-slate-900 dark:text-white font-semibold' : ''
                         }`}
                         title={`Sort by ${col.label}`}
                       >
                         <span>{col.label}</span>
                         {isSorted ? (
                           sortDir === 'asc' ? (
-                            <ArrowUp className="w-3 h-3 text-sky-700" />
+                            <ArrowUp className="w-3 h-3 text-sky-700 dark:text-sky-400" />
                           ) : (
-                            <ArrowDown className="w-3 h-3 text-sky-700" />
+                            <ArrowDown className="w-3 h-3 text-sky-700 dark:text-sky-400" />
                           )
                         ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
+                          <ArrowUpDown className="w-3 h-3 text-slate-300 dark:text-slate-600" />
                         )}
                       </button>
 
@@ -521,10 +580,10 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                         title={`Filter ${col.label}`}
                         className={`p-0.5 rounded transition-colors cursor-pointer ${
                           hasRule
-                            ? 'bg-sky-700 text-white hover:bg-sky-800'
+                            ? 'bg-sky-700 dark:bg-sky-600 text-white hover:bg-sky-800 dark:hover:bg-sky-500'
                             : isOpen
-                              ? 'bg-slate-200 text-slate-900'
-                              : 'text-slate-400 hover:bg-slate-200 hover:text-slate-700'
+                              ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white'
+                              : 'text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 hover:text-slate-700 dark:hover:text-slate-200'
                         }`}
                       >
                         {hasRule ? (
@@ -558,57 +617,57 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {pageRows.length > 0 ? (
               pageRows.map((t) => (
                 <tr
                   key={t.id}
                   onClick={() => onInspectTicket(t)}
-                  className="hover:bg-slate-50 cursor-pointer transition-colors"
+                  className="hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                 >
-                  <td className="py-2.5 px-2.5 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     #{t.id}
                   </td>
                   <td className="py-2.5 px-2.5 max-w-[260px]">
-                    <div className="font-medium text-slate-900 truncate" title={t.subject}>
+                    <div className="font-medium text-slate-900 dark:text-slate-100 truncate" title={t.subject}>
                       {t.subject}
                     </div>
                   </td>
-                  <td className="py-2.5 px-2.5 text-slate-700 whitespace-nowrap">{t.type}</td>
-                  <td className="py-2.5 px-2.5 text-slate-700 whitespace-nowrap">{t.category}</td>
+                  <td className="py-2.5 px-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">{t.type}</td>
+                  <td className="py-2.5 px-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">{t.category}</td>
                   <td
                     className={`py-2.5 px-2.5 font-medium whitespace-nowrap ${
                       t.priority === 'Urgent'
-                        ? 'text-red-700'
+                        ? 'text-red-700 dark:text-red-400'
                         : t.priority === 'High'
-                          ? 'text-amber-700'
-                          : 'text-slate-700'
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-slate-700 dark:text-slate-300'
                     }`}
                   >
                     {t.priority}
                   </td>
-                  <td className="py-2.5 px-2.5 text-slate-700 whitespace-nowrap">{t.status}</td>
-                  <td className="py-2.5 px-2.5 text-slate-800 whitespace-nowrap">{t.agent}</td>
-                  <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap">{t.group}</td>
-                  <td className="py-2.5 px-2.5 text-slate-600 whitespace-nowrap">{t.source}</td>
+                  <td className="py-2.5 px-2.5 text-slate-700 dark:text-slate-300 whitespace-nowrap">{t.status}</td>
+                  <td className="py-2.5 px-2.5 text-slate-800 dark:text-slate-200 whitespace-nowrap">{t.agent}</td>
+                  <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">{t.group}</td>
+                  <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-400 whitespace-nowrap">{t.source}</td>
                   <td className="py-2.5 px-2.5 whitespace-nowrap">
-                    <div className="font-medium text-slate-800">{t.requester}</div>
+                    <div className="font-medium text-slate-800 dark:text-slate-200">{t.requester}</div>
                     {t.requesterEmail && (
-                      <div className="text-[11px] text-slate-500">{t.requesterEmail}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{t.requesterEmail}</div>
                     )}
                   </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     {t.createdAt.slice(0, 10)}
                   </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
                     {t.firstResponseHours !== null ? formatHours(t.firstResponseHours) : '—'}
                   </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 whitespace-nowrap">
                     {t.resolutionHours !== null ? formatHours(t.resolutionHours) : '—'}
                   </td>
                   <td
                     className={`py-2.5 px-2.5 text-right font-medium whitespace-nowrap ${
-                      t.slaBreached ? 'text-red-700' : 'text-emerald-700'
+                      t.slaBreached ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
                     {t.slaBreached ? 'Breached' : 'Met'}
@@ -617,7 +676,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
               ))
             ) : (
               <tr>
-                <td colSpan={COLUMNS.length} className="py-14 text-center text-slate-500">
+                <td colSpan={COLUMNS.length} className="py-14 text-center text-slate-500 dark:text-slate-400">
                   No tickets match the active column filters. Try clearing one or more filters.
                 </td>
               </tr>
@@ -628,7 +687,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
           <span className="font-mono tabular-nums">
             Page {safePage} of {totalPages}
           </span>
@@ -637,7 +696,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-3 py-1.5 border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
             >
               Previous
             </button>
@@ -645,7 +704,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-3 py-1.5 border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+              className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
             >
               Next
             </button>
