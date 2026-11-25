@@ -37,6 +37,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
 
   const granularityNoun =
     granularity === 'week' ? 'Week' : granularity === 'month' ? 'Month' : 'Quarter';
+  const comparisonName = `${granularityNoun}-over-${granularityNoun}`;
 
   return (
     <section
@@ -85,7 +86,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
               </span>
               {compareTrends && previousBucket && (
                 <span className="text-sky-800 dark:text-sky-300 font-medium">
-                  · vs {previousBucket.label}
+                  · {comparisonName} vs {previousBucket.label}
                 </span>
               )}
             </div>
@@ -200,7 +201,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
           type="button"
           aria-pressed={compareTrends}
           onClick={onToggleCompareTrends}
-          title="Compare active period KPIs and chart trends against the previous period"
+          title={`Toggle ${comparisonName} comparison against the previous ${granularity}`}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             compareTrends
               ? 'bg-[#0B2545] dark:bg-sky-600 text-white border-[#0B2545] dark:border-sky-500 hover:bg-[#13315C] dark:hover:bg-sky-500'
@@ -210,7 +211,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
           <GitCompareArrows
             className={`w-3.5 h-3.5 ${compareTrends ? 'text-amber-300' : 'text-slate-400'}`}
           />
-          <span>Compare Trends</span>
+          <span>Period-over-Period</span>
         </button>
       </div>
     </section>

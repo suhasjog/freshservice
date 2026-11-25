@@ -27,7 +27,7 @@ interface CustomChartBuilderModalProps {
 const DIMENSION_LABELS: Record<DimensionKey, string> = {
   category: 'Category',
   agent: 'Agent',
-  group: 'Support Group',
+  group: 'Group',
   priority: 'Priority',
   status: 'Status',
   type: 'Ticket Type',

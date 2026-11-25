@@ -4,19 +4,22 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Inbox,
   Layers,
   ShieldAlert,
 } from 'lucide-react';
 import type {Granularity, PeriodBucket, TicketRecord} from '../../types/ticket';
 import {
-  buildWeeklyIncomingTrend,
+  buildDaily7DayTrends,
+  buildSummaryTrendDrivers,
   computePercentChange,
   formatHours,
   mean,
   percentile,
 } from '../../utils/analytics';
-import {WeeklySparkline} from '../charts/WeeklySparkline';
+import {DailySparkline} from '../charts/DailySparkline';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
+import {TrendDriverLine} from '../ui/TrendDriverLine';
 
 interface KpiSummaryProps {
   tickets: TicketRecord[];
@@ -76,11 +79,15 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
     const avgPerPeriod =
       buckets.length > 0 ? Math.round(mean(buckets.map((b) => b.createdCount))) : 0;
 
-    // Anchor sparkline to focused period end date so navigating back shows historical 4w context
-    const weeklyIncomingTrend = buildWeeklyIncomingTrend(
+    // Anchor 7-day daily sparklines to focused period end date (capped at latest ticket activity)
+    const dailyTrends = buildDaily7DayTrends(
       tickets,
-      4,
       isPeriodScoped && focusedBucket ? focusedBucket.endDate : undefined
+    );
+    const trendDrivers = buildSummaryTrendDrivers(
+      scopeTickets,
+      dailyTrends,
+      isPeriodScoped && previousBucket ? previousBucket.tickets : null
     );
 
     // Percentage-based trend comparisons (period-over-period when focused, recent vs prior half in All History)
@@ -190,7 +197,8 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
       activeSharePct,
       clearancePct,
       avgPerPeriod,
-      weeklyIncomingTrend,
+      dailyTrends,
+      trendDrivers,
       prevComparison,
     };
   }, [tickets, buckets, granularity, isPeriodScoped, focusedBucket, previousBucket, compareTrends]);
@@ -235,7 +243,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               <Layers className="w-4 h-4 text-[#0B2545] dark:text-sky-400" />
             )}
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-center justify-between gap-2">
             <span
               className={`text-2xl font-display font-bold font-mono tabular-nums ${
                 criticalVolumeExceeded
@@ -245,11 +253,16 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             >
               {stats.activeCount}
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-              {stats.activeSharePct.toFixed(1)}% of {isPeriodScoped ? granularity : 'total'}
-            </span>
+            <DailySparkline
+              points={stats.dailyTrends.activeOpen}
+              metricLabel="Open backlog"
+              tone={criticalVolumeExceeded ? 'danger' : 'slate'}
+              polarity="higher_worse"
+              extraTitle={`${stats.activeSharePct.toFixed(1)}% of ${isPeriodScoped ? granularity : 'total'}`}
+            />
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <TrendDriverLine driver={stats.trendDrivers.activeOpen} className="mt-1.5" />
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
               {stats.prevComparison ? (
                 <PercentChangeIndicator
@@ -283,15 +296,24 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             <span>Avg Resolution Time (Hours)</span>
             <Clock className="w-4 h-4 text-[#0B2545] dark:text-sky-400" />
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-center justify-between gap-2">
             <span className="text-2xl font-display font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
               {stats.resolvedSampleCount > 0 ? `${stats.avgResolutionHours.toFixed(1)}h` : '—'}
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-              P50: {stats.resolvedSampleCount > 0 ? formatHours(stats.medianResolutionHours) : '—'}
-            </span>
+            <DailySparkline
+              points={stats.dailyTrends.avgResolutionHours}
+              metricLabel="Avg resolution"
+              tone="slate"
+              polarity="higher_worse"
+              extraTitle={
+                stats.resolvedSampleCount > 0
+                  ? `P50: ${formatHours(stats.medianResolutionHours)}`
+                  : undefined
+              }
+            />
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <TrendDriverLine driver={stats.trendDrivers.avgResolutionHours} className="mt-1.5" />
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
               {stats.prevComparison && stats.prevComparison.avgResDiffHours !== null ? (
                 <PercentChangeIndicator
@@ -327,7 +349,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               <ShieldAlert className="w-4 h-4 text-[#B91C1C] dark:text-red-400" />
             )}
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <div className="mt-2.5 flex items-center justify-between gap-2">
             <span
               className={`text-2xl font-display font-bold font-mono tabular-nums ${
                 stats.slaCompliancePct >= 90
@@ -339,11 +361,22 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             >
               {stats.slaCompliancePct.toFixed(1)}%
             </span>
-            <span className="text-xs font-mono tabular-nums text-[#B91C1C] dark:text-red-400 font-medium">
-              {stats.breachedCount} breached
-            </span>
+            <DailySparkline
+              points={stats.dailyTrends.slaCompliancePct}
+              metricLabel="SLA compliance"
+              tone={
+                stats.slaCompliancePct >= 90
+                  ? 'positive'
+                  : stats.slaCompliancePct >= 75
+                    ? 'amber'
+                    : 'danger'
+              }
+              polarity="higher_better"
+              extraTitle={`${stats.breachedCount} breached`}
+            />
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <TrendDriverLine driver={stats.trendDrivers.slaCompliancePct} className="mt-1.5" />
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
               {stats.prevComparison ? (
                 <PercentChangeIndicator
@@ -373,32 +406,28 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
             <span>{isPeriodScoped ? `Ticket Intake` : 'Filtered Ticket Volume'}</span>
-            <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
-              avg {stats.avgPerPeriod}/{granularity}
-            </span>
+            <Inbox className="w-4 h-4 text-[#0B2545] dark:text-sky-400" />
           </div>
           <div className="mt-2.5 flex items-center justify-between gap-2">
-            <div>
-              <span
-                className={`text-2xl font-display font-bold font-mono tabular-nums ${
-                  criticalVolumeExceeded
-                    ? 'text-[#B91C1C] dark:text-red-400'
-                    : 'text-slate-900 dark:text-slate-100'
-                }`}
-              >
-                {stats.total}
-              </span>
-              <span className="ml-2 text-xs font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
-                {stats.clearancePct.toFixed(0)}% closed
-              </span>
-            </div>
-            <WeeklySparkline
-              points={stats.weeklyIncomingTrend}
+            <span
+              className={`text-2xl font-display font-bold font-mono tabular-nums ${
+                criticalVolumeExceeded
+                  ? 'text-[#B91C1C] dark:text-red-400'
+                  : 'text-slate-900 dark:text-slate-100'
+              }`}
+            >
+              {stats.total}
+            </span>
+            <DailySparkline
+              points={stats.dailyTrends.intake}
+              metricLabel="Ticket intake"
               tone={criticalVolumeExceeded ? 'danger' : 'navy'}
-              caption="4w intake"
+              polarity="neutral"
+              extraTitle={`${stats.clearancePct.toFixed(0)}% closed · avg ${stats.avgPerPeriod}/${granularity}`}
             />
           </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <TrendDriverLine driver={stats.trendDrivers.intake} className="mt-1.5" />
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
               {stats.prevComparison ? (
                 <PercentChangeIndicator

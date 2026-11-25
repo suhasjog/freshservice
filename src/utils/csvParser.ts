@@ -187,7 +187,28 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
     const type = normalizeType(pickField(item, ['type', 'tickettype']));
     const category = pickField(item, ['category', 'subcategory', 'itemcategory']) || 'General IT';
     const agent = pickField(item, ['agent', 'responder', 'assignee', 'assignedto', 'agentname']) || 'Unassigned';
-    const group = pickField(item, ['group', 'agentgroup', 'department']) || 'Service Desk';
+    const rawGroupsField = item.groups ?? item.Groups ?? item.group;
+    let structuredGroup: string | undefined;
+    if (Array.isArray(rawGroupsField) && rawGroupsField.length > 0) {
+      const joined = rawGroupsField
+        .map((g) =>
+          typeof g === 'string'
+            ? g.trim()
+            : g && typeof g === 'object' && 'name' in g
+              ? String((g as {name?: unknown}).name || '').trim()
+              : ''
+        )
+        .filter(Boolean)
+        .join(', ');
+      if (joined) structuredGroup = joined;
+    } else if (rawGroupsField && typeof rawGroupsField === 'object' && 'name' in rawGroupsField) {
+      const name = String((rawGroupsField as {name?: unknown}).name || '').trim();
+      if (name) structuredGroup = name;
+    }
+    const group =
+      structuredGroup ||
+      pickField(item, ['groups', 'group', 'groupname', 'agentgroup', 'agentgroups', 'department']) ||
+      'Service Desk';
     const source = normalizeSource(pickField(item, ['source', 'channel']));
     const rawRequesterObj =
       item.requester && typeof item.requester === 'object'

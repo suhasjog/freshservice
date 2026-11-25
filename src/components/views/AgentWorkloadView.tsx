@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {ChevronLeft, ChevronRight, ArrowRight} from 'lucide-react';
+import {ChevronLeft, ChevronRight, ArrowRight, ExternalLink} from 'lucide-react';
 import type {TicketRecord} from '../../types/ticket';
 import {
   buildAgentWorkloadMatrix,
@@ -7,17 +7,21 @@ import {
   formatHours,
   slicePeriodWindow,
 } from '../../utils/analytics';
+import {buildFreshserviceTicketUrl} from '../../utils/freshserviceUrl';
 import {AgentWorkloadHeatmap} from '../charts/AgentWorkloadHeatmap';
+import {ResourceCapacityUtilizationChart} from '../charts/ResourceCapacityUtilizationChart';
 import {PeriodWindowControl} from '../ui/PeriodWindowControl';
 
 interface AgentWorkloadViewProps {
   tickets: TicketRecord[];
+  freshserviceDomain?: string | null;
   onInspectTicket: (ticket: TicketRecord) => void;
   onJumpToExplorerAgent: (agent: string) => void;
 }
 
 export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
   tickets,
+  freshserviceDomain,
   onInspectTicket,
   onJumpToExplorerAgent,
 }) => {
@@ -190,6 +194,21 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
           </button>
         )}
       </div>
+
+      {/* Resource Capacity Utilization Chart */}
+      <ResourceCapacityUtilizationChart
+        weekHeaders={workload.weekHeaders}
+        agents={workload.agents}
+        currentWeekKey={defaultCurrentWeekKey}
+        selectedWeekKey={activeWeekKey}
+        selectedAgent={activeAgent}
+        onSelectAgent={(agentName) => setSelectedAgent(agentName)}
+        onSelectWeekAndAgent={(agentName, weekKey) => {
+          setSelectedAgent(agentName);
+          selectWeekAndEnsureVisible(weekKey);
+        }}
+        onJumpToExplorerAgent={onJumpToExplorerAgent}
+      />
 
       {/* Weekly Agent Heatmap Matrix */}
       <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
@@ -415,15 +434,33 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
 
           <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800/80 max-h-80 overflow-y-auto">
             {selectedAgentCell && selectedAgentCell.tickets.length > 0 ? (
-              selectedAgentCell.tickets.map((t) => (
-                <button
+              selectedAgentCell.tickets.map((t) => {
+                const ticketUrl = buildFreshserviceTicketUrl(t.id, freshserviceDomain);
+                return (
+                <div
                   key={t.id}
-                  type="button"
                   onClick={() => onInspectTicket(t)}
-                  className="w-full text-left py-2.5 px-2 -mx-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                  className="py-2.5 px-2 -mx-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">#{t.id}</span>
+                    {ticketUrl ? (
+                      <a
+                        href={ticketUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title={`Open ticket #${t.id} in Freshservice`}
+                        aria-label={`Open Freshservice ticket #${t.id} in new tab`}
+                        className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 hover:underline"
+                      >
+                        <span>#{t.id}</span>
+                        <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        #{t.id}
+                      </span>
+                    )}
                     <span
                       className={`font-medium ${
                         t.slaBreached
@@ -436,9 +473,16 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                       {t.slaBreached ? 'SLA Breached' : t.status}
                     </span>
                   </div>
-                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate mt-0.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onInspectTicket(t);
+                    }}
+                    className="w-full text-left text-sm font-medium text-slate-900 dark:text-slate-100 truncate mt-0.5 cursor-pointer hover:text-sky-700 dark:hover:text-sky-300"
+                  >
                     {t.subject}
-                  </div>
+                  </button>
                   <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 font-mono tabular-nums">
                     <span className="font-sans">{t.priority}</span>
                     <span aria-hidden="true">·</span>
@@ -448,8 +492,9 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                       {t.resolutionHours !== null ? formatHours(t.resolutionHours) : 'In progress'}
                     </span>
                   </div>
-                </button>
-              ))
+                </div>
+                );
+              })
             ) : (
               <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
                 No tickets assigned to {activeAgent} during {activeWeekObj?.label || activeWeekKey}.

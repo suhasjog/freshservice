@@ -47,7 +47,7 @@ export const TopInsightsCard: React.FC<TopInsightsCardProps> = ({
             Top Insights &amp; Trend Annotations
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Automated department anomaly alerts, volume shifts, and SLA trend callouts across {granularity} intervals
+            Automated group anomaly alerts, volume shifts, and SLA trend callouts across {granularity} intervals
           </p>
         </div>
         <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">

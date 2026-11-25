@@ -37,7 +37,7 @@ export const AgentWorkloadHeatmap: React.FC<AgentWorkloadHeatmapProps> = ({
       <table className="w-full text-left border-collapse">
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 font-medium">
-            <th className="py-2.5 pr-4 whitespace-nowrap">Agent & Support Group</th>
+            <th className="py-2.5 pr-4 whitespace-nowrap">Agent & Group</th>
             {visibleWeeks.map((w) => {
               const isSelectedWeek = w.key === selectedWeekKey;
               return (

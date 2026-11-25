@@ -23,6 +23,8 @@ interface FreshserviceTicketRaw {
   sub_category?: string | null;
   responder_id?: number | null;
   group_id?: number | null;
+  group_name?: string | null;
+  groups?: string | {name?: string} | Array<string | {name?: string}> | null;
   source?: number;
   requester_id?: number | null;
   requester?: {
@@ -430,7 +432,7 @@ async function startServer() {
         fetchFreshservicePaginated<FreshserviceAgentRaw>(host, apiKey, '/api/v2/agents', 'agents', 3).catch(
           () => [] as FreshserviceAgentRaw[]
         ),
-        fetchFreshservicePaginated<FreshserviceGroupRaw>(host, apiKey, '/api/v2/groups', 'groups', 2).catch(
+        fetchFreshservicePaginated<FreshserviceGroupRaw>(host, apiKey, '/api/v2/groups', 'groups', 5).catch(
           () => [] as FreshserviceGroupRaw[]
         ),
       ]);
@@ -518,7 +520,19 @@ async function startServer() {
           type: mapType(t.type),
           category: t.category || t.sub_category || 'General IT',
           agent: t.responder_id ? agentMap.get(t.responder_id) || `Agent #${t.responder_id}` : 'Unassigned',
-          group: t.group_id ? groupMap.get(t.group_id) || `Group #${t.group_id}` : 'Service Desk',
+          group: (() => {
+            if (typeof t.groups === 'string' && t.groups.trim()) return t.groups.trim();
+            if (Array.isArray(t.groups) && t.groups.length > 0) {
+              const names = t.groups
+                .map((g) => (typeof g === 'string' ? g.trim() : g?.name?.trim() || ''))
+                .filter(Boolean);
+              if (names.length > 0) return names.join(', ');
+            } else if (t.groups && typeof t.groups === 'object' && !Array.isArray(t.groups) && t.groups.name?.trim()) {
+              return t.groups.name.trim();
+            }
+            if (typeof t.group_name === 'string' && t.group_name.trim()) return t.group_name.trim();
+            return t.group_id ? groupMap.get(t.group_id) || `Group #${t.group_id}` : 'Service Desk';
+          })(),
           source: mapSource(t.source),
           requester: requesterName,
           requesterEmail,
@@ -543,6 +557,129 @@ async function startServer() {
       const message = err instanceof Error ? err.message : 'Unable to fetch tickets from Freshservice.';
       res.status(502).json({error: message});
     }
+  });
+
+  app.post('/api/sparkline-anomaly-detail', (req, res) => {
+    const body = req.body as Record<string, unknown> | undefined;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({error: 'Invalid anomaly payload.'});
+      return;
+    }
+
+    const metricLabel = typeof body.metricLabel === 'string' ? body.metricLabel.trim() : 'Metric';
+    const pointLabel = typeof body.pointLabel === 'string' ? body.pointLabel.trim() : 'Selected day';
+    const displayValue = typeof body.displayValue === 'string' ? body.displayValue.trim() : '—';
+    const direction = body.direction === 'below' ? 'below' : 'above';
+    const zScore = typeof body.zScore === 'number' && Number.isFinite(body.zScore) ? body.zScore : 0;
+    const expectedLow =
+      typeof body.expectedLow === 'number' && Number.isFinite(body.expectedLow) ? body.expectedLow : 0;
+    const expectedHigh =
+      typeof body.expectedHigh === 'number' && Number.isFinite(body.expectedHigh) ? body.expectedHigh : 0;
+    const baselineMean =
+      typeof body.baselineMean === 'number' && Number.isFinite(body.baselineMean)
+        ? body.baselineMean
+        : 0;
+    const pctDiff =
+      typeof body.pctDiff === 'number' && Number.isFinite(body.pctDiff) ? body.pctDiff : null;
+    const topGroup = typeof body.topGroup === 'string' && body.topGroup.trim() ? body.topGroup.trim() : null;
+    const sampleSubjects = Array.isArray(body.sampleSubjects)
+      ? body.sampleSubjects.filter((s): s is string => typeof s === 'string').slice(0, 2)
+      : [];
+
+    interface ContributorPayload {
+      name: string;
+      count: number;
+      baselineAvg: number;
+      sharePct: number;
+      deltaFromBaseline: number;
+    }
+
+    const parseContributor = (raw: unknown): ContributorPayload | null => {
+      if (!raw || typeof raw !== 'object') return null;
+      const obj = raw as Record<string, unknown>;
+      if (typeof obj.name !== 'string' || !obj.name.trim()) return null;
+      return {
+        name: obj.name.trim(),
+        count: typeof obj.count === 'number' && Number.isFinite(obj.count) ? obj.count : 0,
+        baselineAvg:
+          typeof obj.baselineAvg === 'number' && Number.isFinite(obj.baselineAvg)
+            ? obj.baselineAvg
+            : 0,
+        sharePct: typeof obj.sharePct === 'number' && Number.isFinite(obj.sharePct) ? obj.sharePct : 0,
+        deltaFromBaseline:
+          typeof obj.deltaFromBaseline === 'number' && Number.isFinite(obj.deltaFromBaseline)
+            ? obj.deltaFromBaseline
+            : 0,
+      };
+    };
+
+    const causingCategory = parseContributor(body.causingCategory);
+    const causingAgent = parseContributor(body.causingAgent);
+
+    const signedPct =
+      pctDiff !== null ? (pctDiff >= 0 ? `+${pctDiff}%` : `${pctDiff}%`) : `${zScore >= 0 ? `+${zScore}` : zScore}σ`;
+    const isDrop = direction === 'below';
+
+    const catMag = causingCategory ? Math.abs(causingCategory.deltaFromBaseline) : 0;
+    const agMag = causingAgent ? Math.abs(causingAgent.deltaFromBaseline) : 0;
+    const primaryDriverType: 'category' | 'agent' | 'general' =
+      causingCategory && catMag >= agMag
+        ? 'category'
+        : causingAgent
+          ? 'agent'
+          : causingCategory
+            ? 'category'
+            : 'general';
+
+    let headline = `${metricLabel} deviated ${signedPct} on ${pointLabel}`;
+    if (primaryDriverType === 'category' && causingCategory) {
+      headline = isDrop
+        ? `Drop linked to ${causingCategory.name} category`
+        : `Deviation driven by ${causingCategory.name} category`;
+    } else if (primaryDriverType === 'agent' && causingAgent) {
+      const agentLabel = causingAgent.name === 'Unassigned' ? 'Unassigned queue' : causingAgent.name;
+      headline = isDrop
+        ? `Drop linked to ${agentLabel}`
+        : `Deviation concentrated in ${agentLabel}`;
+    }
+
+    const formatSignedDelta = (d: number) => (d >= 0 ? `+${d.toFixed(1)}` : d.toFixed(1));
+    const parts: string[] = [];
+
+    if (causingCategory) {
+      parts.push(
+        isDrop
+          ? `${causingCategory.name} fell to ${causingCategory.count} tickets (${formatSignedDelta(causingCategory.deltaFromBaseline)} vs 7d avg ${causingCategory.baselineAvg})`
+          : `${causingCategory.name} accounted for ${causingCategory.count} tickets (${causingCategory.sharePct}% share, ${formatSignedDelta(causingCategory.deltaFromBaseline)} vs 7d avg)`
+      );
+    }
+
+    if (causingAgent) {
+      const agentLabel =
+        causingAgent.name === 'Unassigned' ? 'Unassigned tickets' : `agent ${causingAgent.name}`;
+      parts.push(
+        isDrop
+          ? `${agentLabel} dipped to ${causingAgent.count} (${formatSignedDelta(causingAgent.deltaFromBaseline)} vs avg)`
+          : `${agentLabel} handled ${causingAgent.count} contributing tickets (${causingAgent.sharePct}% share, ${formatSignedDelta(causingAgent.deltaFromBaseline)} vs avg)`
+      );
+    }
+
+    if (parts.length === 0) {
+      parts.push(
+        `${metricLabel} recorded ${displayValue} vs expected ${expectedLow}–${expectedHigh} (7d baseline ${baselineMean}).`
+      );
+    }
+
+    res.json({
+      headline,
+      summary: `${parts.join('; ')}.`,
+      primaryDriverType,
+      causingCategory,
+      causingAgent,
+      topGroup,
+      sampleSubjects,
+      analyzedAt: new Date().toISOString(),
+    });
   });
 
   // Ensure unknown /api/* routes always return JSON instead of falling through to HTML

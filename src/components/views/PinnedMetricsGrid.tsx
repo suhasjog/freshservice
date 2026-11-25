@@ -13,14 +13,16 @@ import {
 import type {Granularity, PeriodBucket, TicketRecord} from '../../types/ticket';
 import {
   buildCategoryBreakdowns,
-  buildWeeklyIncomingTrend,
+  buildDaily7DayTrends,
+  buildSummaryTrendDrivers,
   computePercentChange,
   formatHours,
   mean,
   percentile,
 } from '../../utils/analytics';
-import {WeeklySparkline} from '../charts/WeeklySparkline';
+import {DailySparkline} from '../charts/DailySparkline';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
+import {TrendDriverLine} from '../ui/TrendDriverLine';
 
 export type MetricWidgetId =
   | 'ticket_volume'
@@ -224,8 +226,6 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
     const secondSource = sortedSources[1] || null;
 
     const topSourceName = topSource[0];
-    const topSourceTicketsAll = tickets.filter((t) => t.source === topSourceName);
-    const urgentHighAll = tickets.filter((t) => t.priority === 'Urgent' || t.priority === 'High');
     const anchorDateStr = isPeriodScoped && focusedBucket ? focusedBucket.endDate : undefined;
 
     const medianResVal = percentile(resHrs, 0.5);
@@ -409,9 +409,13 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       secondSourceText: secondSource
         ? `${secondSource[0]}: ${secondSource[1]} (${total > 0 ? ((secondSource[1] / total) * 100).toFixed(0) : 0}%)`
         : 'Single channel',
-      weeklyIncomingTrend: buildWeeklyIncomingTrend(tickets, 4, anchorDateStr),
-      urgentHighWeeklyTrend: buildWeeklyIncomingTrend(urgentHighAll, 4, anchorDateStr),
-      topSourceWeeklyTrend: buildWeeklyIncomingTrend(topSourceTicketsAll, 4, anchorDateStr),
+      dailyTrends: buildDaily7DayTrends(tickets, anchorDateStr, topSourceName),
+      trendDrivers: buildSummaryTrendDrivers(
+        scopeTickets,
+        buildDaily7DayTrends(tickets, anchorDateStr, topSourceName),
+        isPeriodScoped && previousBucket ? previousBucket.tickets : null,
+        topSourceName
+      ),
       prevDelta,
     };
   }, [tickets, buckets, granularity, isPeriodScoped, focusedBucket, previousBucket, compareTrends]);
@@ -505,13 +509,9 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span>Ticket Volume & Clearance</span>
-              {criticalVolumeExceeded ? (
+              <span>Ticket Volume &amp; Clearance</span>
+              {criticalVolumeExceeded && (
                 <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
-              ) : (
-                <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-medium">
-                  {computed.clearancePct}% resolved
-                </span>
               )}
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
@@ -522,14 +522,17 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               >
                 {computed.total}
               </span>
-              <WeeklySparkline
-                points={computed.weeklyIncomingTrend}
+              <DailySparkline
+                points={computed.dailyTrends.intake}
+                metricLabel="Ticket intake"
                 tone={criticalVolumeExceeded ? 'danger' : 'navy'}
-                caption="4w intake"
+                polarity="neutral"
+                extraTitle={`${computed.clearancePct}% resolved`}
               />
             </div>
+            <TrendDriverLine driver={computed.trendDrivers.intake} className="mt-1.5" />
             <div
-              className={`mt-2 text-xs ${
+              className={`mt-1.5 text-xs ${
                 criticalVolumeExceeded ? 'text-red-700 dark:text-red-400 font-medium font-mono tabular-nums' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
@@ -556,15 +559,20 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Median Resolution Time (P50)</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {formatHours(computed.medianRes)}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                P90: {formatHours(computed.p90Res)}
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.medianResolutionHours}
+                metricLabel="Median resolution"
+                tone="slate"
+                polarity="higher_worse"
+                extraTitle={`P90: ${formatHours(computed.p90Res)}`}
+              />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.medianResolutionHours} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.medResPct}
@@ -586,7 +594,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Overall SLA Compliance</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
                   Number(computed.slaPct) >= 90 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
@@ -594,11 +602,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               >
                 {computed.slaPct}%
               </span>
-              <span className="text-xs font-mono tabular-nums text-red-700 dark:text-red-400">
-                {computed.breachedCount} breached
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.slaCompliancePct}
+                metricLabel="SLA compliance"
+                tone={Number(computed.slaPct) >= 90 ? 'positive' : 'amber'}
+                polarity="higher_better"
+                extraTitle={`${computed.breachedCount} breached`}
+              />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.slaCompliancePct} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.slaPctDelta}
@@ -620,7 +633,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">SLA Breach Count</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
                   computed.breachedCount > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
@@ -628,11 +641,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               >
                 {computed.breachedCount}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {computed.breachRatePct}% of tickets
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.slaBreached}
+                metricLabel="SLA breaches"
+                tone={computed.breachedCount > 0 ? 'danger' : 'positive'}
+                polarity="higher_worse"
+                extraTitle={`${computed.breachRatePct}% of tickets`}
+              />
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+            <TrendDriverLine driver={computed.trendDrivers.slaBreached} className="mt-1.5" />
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
                 {computed.prevDelta ? (
                   <PercentChangeIndicator
@@ -665,16 +683,21 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'active_backlog':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Backlog & Reopens</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Backlog &amp; Reopens</div>
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.openCount}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {computed.reopenPct}% reopen rate
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.activeOpen}
+                metricLabel="Active backlog"
+                tone="slate"
+                polarity="higher_worse"
+                extraTitle={`${computed.reopenPct}% reopen rate`}
+              />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.activeOpen} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.openPctDelta}
@@ -696,15 +719,20 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">First Response Speed</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.medianFrMin}m
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                P90: {computed.p90FrMin}m
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.firstResponseMin}
+                metricLabel="First response"
+                tone="slate"
+                polarity="higher_worse"
+                extraTitle={`P90: ${computed.p90FrMin}m`}
+              />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.firstResponseMin} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.frPctDelta}
@@ -788,23 +816,23 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'urgent_high_share':
         return (
           <>
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span>Urgent & High Severity Queue</span>
-              <span className="font-mono tabular-nums text-amber-700 dark:text-amber-400 font-medium">
-                {computed.urgentHighPct}%
-              </span>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Urgent &amp; High Severity Queue
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.urgentHighCount}
               </span>
-              <WeeklySparkline
-                points={computed.urgentHighWeeklyTrend}
+              <DailySparkline
+                points={computed.dailyTrends.urgentHigh}
+                metricLabel="Urgent & High intake"
                 tone="amber"
-                caption="4w intake"
+                polarity="higher_worse"
+                extraTitle={`${computed.urgentHighPct}% of tickets`}
               />
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+            <TrendDriverLine driver={computed.trendDrivers.urgentHigh} className="mt-1.5" />
+            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
                 {computed.prevDelta ? (
                   <PercentChangeIndicator
@@ -833,15 +861,20 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Reopened Ticket Rate</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                 {computed.reopenPct}%
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {computed.reopenedCount} tickets
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.reopenedRatePct}
+                metricLabel="Reopen rate"
+                tone="slate"
+                polarity="higher_worse"
+                extraTitle={`${computed.reopenedCount} tickets`}
+              />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.reopenedRatePct} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.reopenPctDelta}
@@ -859,23 +892,23 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'top_intake_channel':
         return (
           <>
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span>Primary Intake Channel</span>
-              <span className="font-mono tabular-nums text-sky-800 dark:text-sky-400 font-medium">
-                {computed.topSourcePct}% share
-              </span>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Primary Intake Channel
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {computed.topSourceName}
               </span>
-              <WeeklySparkline
-                points={computed.topSourceWeeklyTrend}
+              <DailySparkline
+                points={computed.dailyTrends.topSourceCount}
+                metricLabel={`${computed.topSourceName} intake`}
                 tone="navy"
-                caption="4w intake"
+                polarity="neutral"
+                extraTitle={`${computed.topSourcePct}% share`}
               />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.topSourceCount} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.topSourcePctDelta}
@@ -896,8 +929,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'unassigned_aging':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Triage & Aging &gt;48h Risk</div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Triage &amp; Aging &gt;48h Risk</div>
+            <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
                   computed.agingOver48hCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
@@ -905,11 +938,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               >
                 {computed.agingOver48hCount}
               </span>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {computed.unassignedOpenCount} unassigned
-              </span>
+              <DailySparkline
+                points={computed.dailyTrends.agingOver48h}
+                metricLabel="Aging >48h backlog"
+                tone={computed.agingOver48hCount > 0 ? 'amber' : 'positive'}
+                polarity="higher_worse"
+                extraTitle={`${computed.unassignedOpenCount} unassigned`}
+              />
             </div>
-            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <TrendDriverLine driver={computed.trendDrivers.agingOver48h} className="mt-1.5" />
+            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.agingPctDelta}

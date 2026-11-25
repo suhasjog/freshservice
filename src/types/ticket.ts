@@ -169,6 +169,7 @@ export interface AppSettings {
   anomalySensitivity: AnomalySensitivity;
   criticalVolumeAlertEnabled: boolean;
   criticalVolumeThreshold: number;
+  freshserviceDomain?: string;
 }
 
 export type TopInsightKind =

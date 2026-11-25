@@ -1,4 +1,5 @@
 import React, {useMemo, useState} from 'react';
+import {ExternalLink} from 'lucide-react';
 import type {PeriodBucket, ResourcePlanConfig, TicketRecord} from '../../types/ticket';
 import {
   buildCategoryBreakdowns,
@@ -9,18 +10,21 @@ import {
   detectPeriodAnomalies,
   formatHours,
 } from '../../utils/analytics';
+import {buildFreshserviceTicketUrl} from '../../utils/freshserviceUrl';
 import {ForecastPlannerChart} from '../charts/ForecastPlannerChart';
 import {DayOfWeekChart, ResolutionHistogramChart} from '../charts/ResolutionAnalysisCharts';
 
 interface ResolutionForecastViewProps {
   tickets: TicketRecord[];
   weeklyBuckets: PeriodBucket[];
+  freshserviceDomain?: string | null;
   onInspectTicket: (ticket: TicketRecord) => void;
 }
 
 export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
   tickets,
   weeklyBuckets,
+  freshserviceDomain,
   onInspectTicket,
 }) => {
   const [selectedBucketLabel, setSelectedBucketLabel] = useState<string | null>(null);
@@ -360,22 +364,45 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
                 </button>
               </div>
               <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
-                {selectedHistogramBucket.tickets.slice(0, 12).map((t) => (
-                  <button
+                {selectedHistogramBucket.tickets.slice(0, 12).map((t) => {
+                  const ticketUrl = buildFreshserviceTicketUrl(t.id, freshserviceDomain);
+                  return (
+                  <div
                     key={t.id}
-                    type="button"
-                    onClick={() => onInspectTicket(t)}
-                    className="w-full text-left py-2 px-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded flex items-center justify-between gap-4 text-xs cursor-pointer"
+                    className="py-2 px-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded flex items-center justify-between gap-3 text-xs"
                   >
-                    <span className="truncate text-slate-800 dark:text-slate-200">
-                      <span className="font-mono text-slate-500 dark:text-slate-400 mr-2">#{t.id}</span>
-                      {t.subject}
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
-                      {formatHours(t.resolutionHours ?? 0)} · {t.agent}
-                    </span>
-                  </button>
-                ))}
+                    {ticketUrl ? (
+                      <a
+                        href={ticketUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ticket #${t.id} in Freshservice`}
+                        aria-label={`Open Freshservice ticket #${t.id} in new tab`}
+                        className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 hover:underline shrink-0"
+                      >
+                        <span>#{t.id}</span>
+                        <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                        #{t.id}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onInspectTicket(t)}
+                      className="min-w-0 flex-1 text-left flex items-center justify-between gap-4 cursor-pointer"
+                    >
+                      <span className="truncate text-slate-800 dark:text-slate-200 hover:text-sky-700 dark:hover:text-sky-300">
+                        {t.subject}
+                      </span>
+                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                        {formatHours(t.resolutionHours ?? 0)} · {t.agent}
+                      </span>
+                    </button>
+                  </div>
+                  );
+                })}
               </div>
             </div>
           )}

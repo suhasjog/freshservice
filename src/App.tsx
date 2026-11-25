@@ -14,6 +14,10 @@ import {
 import type {AppSettings, DataSourceMeta, Granularity, TicketRecord} from './types/ticket';
 import {buildPeriodBuckets} from './utils/analytics';
 import {exportTicketsToCsv} from './utils/csvParser';
+import {
+  DEFAULT_FRESHSERVICE_DOMAIN,
+  normalizeFreshserviceHost,
+} from './utils/freshserviceUrl';
 import {generateSampleFreshserviceTickets} from './utils/sampleData';
 import {AgentWorkloadView} from './components/views/AgentWorkloadView';
 import {CustomChartBuilderModal} from './components/views/CustomChartBuilderModal';
@@ -102,6 +106,8 @@ function loadSavedSettings(): AppSettings {
           ? parsed.criticalVolumeAlertEnabled
           : DEFAULT_APP_SETTINGS.criticalVolumeAlertEnabled,
       criticalVolumeThreshold: validThreshold,
+      freshserviceDomain:
+        typeof parsed.freshserviceDomain === 'string' ? parsed.freshserviceDomain : undefined,
     };
   } catch {
     return DEFAULT_APP_SETTINGS;
@@ -135,6 +141,7 @@ export default function App() {
   const [appSettings, setAppSettings] = useState<AppSettings>(loadSavedSettings);
   const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
   const [isInitialSyncing, setIsInitialSyncing] = useState<boolean>(true);
+  const [serverFreshserviceDomain, setServerFreshserviceDomain] = useState<string | null>(null);
   const [chartBuilderState, setChartBuilderState] = useState<{
     isOpen: boolean;
     tickets: TicketRecord[];
@@ -166,6 +173,9 @@ export default function App() {
     fetch('/api/freshservice/status')
       .then((r) => (r.ok ? r.json() : null))
       .then(async (status) => {
+        if (status?.domain && !cancelled) {
+          setServerFreshserviceDomain(status.domain);
+        }
         if (!status?.configured || cancelled) return;
         const res = await fetch('/api/freshservice/tickets');
         if (!res.ok || cancelled) return;
@@ -441,7 +451,7 @@ export default function App() {
     if (activeTab === 'explorer') {
       const drillParts = [
         explorerFilters.periodKey !== 'All' ? `Period: ${explorerFilters.periodKey}` : null,
-        explorerFilters.group !== 'All' ? `Dept: ${explorerFilters.group}` : null,
+        explorerFilters.group !== 'All' ? `Group: ${explorerFilters.group}` : null,
         explorerFilters.agent !== 'All' ? `Agent: ${explorerFilters.agent}` : null,
         explorerFilters.status !== 'All' ? `Status: ${explorerFilters.status}` : null,
         explorerFilters.statusGroup === 'active'
@@ -449,13 +459,19 @@ export default function App() {
           : explorerFilters.statusGroup === 'closed'
             ? 'Closed Queue'
             : null,
-        explorerFilters.agingBucket === 'over_48h'
-          ? 'Aging >48h'
-          : explorerFilters.agingBucket === 'over_7d'
-            ? 'Aging >7d'
-            : explorerFilters.agingBucket === 'breached_open'
-              ? 'Breached & Open'
-              : null,
+        explorerFilters.agingBucket === '0_24h'
+          ? 'Aging 0–24h'
+          : explorerFilters.agingBucket === '24_48h'
+            ? 'Aging 24–48h'
+            : explorerFilters.agingBucket === '48h_7d'
+              ? 'Aging 48h–7d'
+              : explorerFilters.agingBucket === 'over_48h'
+                ? 'Aging >48h'
+                : explorerFilters.agingBucket === 'over_7d'
+                  ? 'Aging >7d'
+                  : explorerFilters.agingBucket === 'breached_open'
+                    ? 'Breached & Open'
+                    : null,
         explorerFilters.category !== 'All' ? `Category: ${explorerFilters.category}` : null,
         explorerFilters.priority !== 'All' ? `Priority: ${explorerFilters.priority}` : null,
         explorerFilters.priorityGroup === 'urgent_high'
@@ -945,6 +961,12 @@ export default function App() {
         {activeTab === 'workload' && (
           <AgentWorkloadView
             tickets={scopedTickets}
+            freshserviceDomain={
+              sourceMeta.domain ||
+              serverFreshserviceDomain ||
+              normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+              DEFAULT_FRESHSERVICE_DOMAIN
+            }
             onInspectTicket={setInspectedTicket}
             onJumpToExplorerAgent={handleJumpToExplorerAgent}
           />
@@ -954,6 +976,12 @@ export default function App() {
           <ResolutionForecastView
             tickets={scopedTickets}
             weeklyBuckets={weeklyBuckets}
+            freshserviceDomain={
+              sourceMeta.domain ||
+              serverFreshserviceDomain ||
+              normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+              DEFAULT_FRESHSERVICE_DOMAIN
+            }
             onInspectTicket={setInspectedTicket}
           />
         )}
@@ -963,6 +991,12 @@ export default function App() {
             tickets={scopedTickets}
             granularity={granularity}
             filters={explorerFilters}
+            freshserviceDomain={
+              sourceMeta.domain ||
+              serverFreshserviceDomain ||
+              normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+              DEFAULT_FRESHSERVICE_DOMAIN
+            }
             onChangeFilters={setExplorerFilters}
             onInspectTicket={setInspectedTicket}
             onCreateChart={(subset, label) =>
@@ -973,7 +1007,16 @@ export default function App() {
       </main>
 
       {/* Slide-over Ticket Inspector, Custom Chart Builder & Data Source Modal */}
-      <TicketDetailDrawer ticket={inspectedTicket} onClose={() => setInspectedTicket(null)} />
+      <TicketDetailDrawer
+        ticket={inspectedTicket}
+        freshserviceDomain={
+          sourceMeta.domain ||
+          serverFreshserviceDomain ||
+          normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+          DEFAULT_FRESHSERVICE_DOMAIN
+        }
+        onClose={() => setInspectedTicket(null)}
+      />
       <CustomChartBuilderModal
         isOpen={chartBuilderState.isOpen}
         onClose={() => setChartBuilderState((s) => ({...s, isOpen: false}))}
@@ -995,6 +1038,7 @@ export default function App() {
         onChangeTheme={setTheme}
         currentFilteredCount={scopedTickets.length}
         activeScopeLabel={activeScopeLabel}
+        detectedFreshserviceDomain={sourceMeta.domain || serverFreshserviceDomain}
         onChangeSettings={setAppSettings}
         onResetDefaults={() => setAppSettings(DEFAULT_APP_SETTINGS)}
       />

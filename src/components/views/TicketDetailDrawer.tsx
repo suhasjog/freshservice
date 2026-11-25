@@ -1,15 +1,22 @@
 import React from 'react';
-import {X} from 'lucide-react';
+import {ExternalLink, X} from 'lucide-react';
 import type {TicketRecord} from '../../types/ticket';
 import {formatHours} from '../../utils/analytics';
+import {buildFreshserviceTicketUrl} from '../../utils/freshserviceUrl';
 
 interface TicketDetailDrawerProps {
   ticket: TicketRecord | null;
+  freshserviceDomain?: string | null;
   onClose: () => void;
 }
 
-export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, onClose}) => {
+export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
+  ticket,
+  freshserviceDomain,
+  onClose,
+}) => {
   if (!ticket) return null;
+  const freshserviceUrl = buildFreshserviceTicketUrl(ticket.id, freshserviceDomain);
 
   return (
     <div
@@ -26,8 +33,24 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
         <div className="space-y-6">
           <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                Freshservice Ticket #{ticket.id} · {ticket.type}
+              <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                <span>Freshservice Ticket</span>
+                {freshserviceUrl ? (
+                  <a
+                    href={freshserviceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Open ticket #${ticket.id} in Freshservice`}
+                    className="inline-flex items-center gap-1 font-semibold text-sky-700 dark:text-sky-400 hover:underline"
+                  >
+                    #{ticket.id}
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                ) : (
+                  <span>#{ticket.id}</span>
+                )}
+                <span aria-hidden="true">·</span>
+                <span>{ticket.type}</span>
               </div>
               <h2 className="mt-1 text-base font-display font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                 {ticket.subject}
@@ -67,7 +90,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
               <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{ticket.agent}</div>
             </div>
             <div>
-              <div className="text-slate-500 dark:text-slate-400">Support Group</div>
+              <div className="text-slate-500 dark:text-slate-400">Group</div>
               <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{ticket.group}</div>
             </div>
             <div>
@@ -138,13 +161,28 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({ticket, o
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-6 w-full py-2 px-4 text-xs font-medium bg-slate-900 dark:bg-sky-600 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-sky-500 transition-colors cursor-pointer"
-        >
-          Close Inspector
-        </button>
+        <div className="mt-6 flex items-center gap-2.5">
+          {freshserviceUrl && (
+            <a
+              href={freshserviceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-4 text-xs font-medium bg-sky-700 dark:bg-sky-600 text-white rounded-lg hover:bg-sky-800 dark:hover:bg-sky-500 transition-colors whitespace-nowrap"
+            >
+              Open in Freshservice
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className={`${
+              freshserviceUrl ? 'px-4' : 'w-full px-4'
+            } py-2 text-xs font-medium bg-slate-900 dark:bg-slate-800 text-white rounded-lg hover:bg-slate-800 dark:hover:bg-slate-700 transition-colors cursor-pointer`}
+          >
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );

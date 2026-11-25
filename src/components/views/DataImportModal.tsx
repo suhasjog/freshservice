@@ -198,7 +198,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
               Drop a Freshservice ticket export (.csv or .json) here
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Supports standard Freshservice columns: Ticket ID, Subject, Status, Priority, Agent, Created time, Resolved time, SLA breached
+              Supports standard Freshservice columns: Ticket ID, Subject, Status, Priority, Agent, Groups, Created time, Resolved time, SLA breached
             </p>
             <input
               ref={fileInputRef}

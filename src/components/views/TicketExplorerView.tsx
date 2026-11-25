@@ -6,6 +6,7 @@ import {
   BarChart3,
   ChevronDown,
   Download,
+  ExternalLink,
   Filter,
   Search,
   X,
@@ -13,6 +14,7 @@ import {
 import type {Granularity, TicketRecord} from '../../types/ticket';
 import {formatHours, getPeriodInfo} from '../../utils/analytics';
 import {exportTicketsToCsv} from '../../utils/csvParser';
+import {buildFreshserviceTicketUrl} from '../../utils/freshserviceUrl';
 import {
   type ColumnDataType,
   ColumnFilterPopover,
@@ -24,7 +26,7 @@ export interface ExplorerFilterState {
   group: string;
   status: string;
   statusGroup?: 'all' | 'active' | 'closed';
-  agingBucket?: 'all' | 'over_48h' | 'over_7d' | 'breached_open';
+  agingBucket?: 'all' | '0_24h' | '24_48h' | '48h_7d' | 'over_48h' | 'over_7d' | 'breached_open';
   priority: string;
   priorityGroup?: 'all' | 'urgent_high' | 'medium_low';
   type: string;
@@ -40,6 +42,7 @@ interface TicketExplorerViewProps {
   tickets: TicketRecord[];
   granularity: Granularity;
   filters: ExplorerFilterState;
+  freshserviceDomain?: string | null;
   onChangeFilters: (next: ExplorerFilterState) => void;
   onInspectTicket: (ticket: TicketRecord) => void;
   onCreateChart?: (subset: TicketRecord[], label: string) => void;
@@ -174,6 +177,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   tickets,
   granularity,
   filters,
+  freshserviceDomain,
   onChangeFilters,
   onInspectTicket,
   onCreateChart,
@@ -216,7 +220,10 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       if (filters.agingBucket && filters.agingBucket !== 'all') {
         const isActive = t.status === 'Open' || t.status === 'Pending';
         if (!isActive) return false;
-        const ageHrs = (nowMs - new Date(t.createdAt).getTime()) / 3600_000;
+        const ageHrs = Math.max(0, (nowMs - new Date(t.createdAt).getTime()) / 3600_000);
+        if (filters.agingBucket === '0_24h' && ageHrs > 24) return false;
+        if (filters.agingBucket === '24_48h' && (ageHrs <= 24 || ageHrs > 48)) return false;
+        if (filters.agingBucket === '48h_7d' && (ageHrs <= 48 || ageHrs > 7 * 24)) return false;
         if (filters.agingBucket === 'over_48h' && ageHrs <= 48) return false;
         if (filters.agingBucket === 'over_7d' && ageHrs <= 7 * 24) return false;
         if (filters.agingBucket === 'breached_open' && !t.slaBreached) return false;
@@ -402,7 +409,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   };
 
   const activeDrilldownSummary = [
-    filters.group !== 'All' ? `Department: ${filters.group}` : null,
+    filters.group !== 'All' ? `Group: ${filters.group}` : null,
     filters.agent !== 'All' ? `Agent: ${filters.agent}` : null,
     filters.category !== 'All' ? `Category: ${filters.category}` : null,
     filters.priority !== 'All' ? `Priority: ${filters.priority}` : null,
@@ -417,13 +424,19 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       : filters.statusGroup === 'closed'
         ? 'Queue: Closed & Resolved'
         : null,
-    filters.agingBucket === 'over_48h'
-      ? 'Aging: Open > 48h'
-      : filters.agingBucket === 'over_7d'
-        ? 'Aging: Open > 7 days'
-        : filters.agingBucket === 'breached_open'
-          ? 'Risk: SLA Breached & Still Open'
-          : null,
+    filters.agingBucket === '0_24h'
+      ? 'Aging: Open 0–24h'
+      : filters.agingBucket === '24_48h'
+        ? 'Aging: Open 24–48h'
+        : filters.agingBucket === '48h_7d'
+          ? 'Aging: Open 48h–7d'
+          : filters.agingBucket === 'over_48h'
+            ? 'Aging: Open > 48h'
+            : filters.agingBucket === 'over_7d'
+              ? 'Aging: Open > 7 days'
+              : filters.agingBucket === 'breached_open'
+                ? 'Risk: SLA Breached & Still Open'
+                : null,
     filters.type !== 'All' ? `Type: ${filters.type}` : null,
     filters.source !== 'All' ? `Source: ${filters.source}` : null,
     filters.slaOnly !== 'all' ? `SLA: ${filters.slaOnly}` : null,
@@ -619,14 +632,31 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
 
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {pageRows.length > 0 ? (
-              pageRows.map((t) => (
+              pageRows.map((t) => {
+                const ticketUrl = buildFreshserviceTicketUrl(t.id, freshserviceDomain);
+                return (
                 <tr
                   key={t.id}
                   onClick={() => onInspectTicket(t)}
                   className="hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                 >
-                  <td className="py-2.5 px-2.5 font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                    #{t.id}
+                  <td className="py-2.5 px-2.5 font-mono tabular-nums whitespace-nowrap">
+                    {ticketUrl ? (
+                      <a
+                        href={ticketUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title={`Open ticket #${t.id} in Freshservice`}
+                        aria-label={`Open Freshservice ticket #${t.id} in new tab`}
+                        className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 hover:underline font-medium"
+                      >
+                        <span>#{t.id}</span>
+                        <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400">#{t.id}</span>
+                    )}
                   </td>
                   <td className="py-2.5 px-2.5 max-w-[260px]">
                     <div className="font-medium text-slate-900 dark:text-slate-100 truncate" title={t.subject}>
@@ -673,7 +703,8 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                     {t.slaBreached ? 'Breached' : 'Met'}
                   </td>
                 </tr>
-              ))
+                );
+              })
             ) : (
               <tr>
                 <td colSpan={COLUMNS.length} className="py-14 text-center text-slate-500 dark:text-slate-400">

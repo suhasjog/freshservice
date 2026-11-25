@@ -16,7 +16,9 @@ import type {
 } from '../../types/ticket';
 import {
   buildCategoryBreakdowns,
+  buildDaily7DayTrends,
   buildPriorityBreakdowns,
+  buildSummaryTrendDrivers,
   buildTopInsights,
   computePercentChange,
   detectPeriodAnomalies,
@@ -25,12 +27,17 @@ import {
   generateActionableInsights,
   slicePeriodWindow,
 } from '../../utils/analytics';
+import {DailySparkline} from '../charts/DailySparkline';
 import {PeriodVolumeChart} from '../charts/PeriodVolumeChart';
+import {SlaBreachesOverTimeChart} from '../charts/SlaBreachesOverTimeChart';
+import {TicketAgingHeatmap} from '../charts/TicketAgingHeatmap';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
 import {PeriodNavigatorBar} from '../ui/PeriodNavigatorBar';
 import {getDefaultWindowSize, PeriodWindowControl} from '../ui/PeriodWindowControl';
+import {TrendDriverLine} from '../ui/TrendDriverLine';
 import {AiInsightsPanel} from './AiInsightsPanel';
 import {KpiSummary} from './KpiSummary';
+import {PeriodOverPeriodPanel} from './PeriodOverPeriodPanel';
 import {PinnedMetricsGrid} from './PinnedMetricsGrid';
 import {TopInsightsCard} from './TopInsightsCard';
 
@@ -55,7 +62,7 @@ interface OverviewViewProps {
     priority?: string;
     slaOnly?: 'all' | 'breached';
     statusGroup?: 'all' | 'active' | 'closed';
-    agingBucket?: 'all' | 'over_48h' | 'over_7d' | 'breached_open';
+    agingBucket?: 'all' | '0_24h' | '24_48h' | '48h_7d' | 'over_48h' | 'over_7d' | 'breached_open';
   }) => void;
 }
 
@@ -174,6 +181,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       .sort((a, b) => b.count - a.count);
   }, [activeBucket]);
 
+  const daily7DayTrends = useMemo(
+    () => buildDaily7DayTrends(tickets, activeBucket?.endDate),
+    [tickets, activeBucket?.endDate]
+  );
+
+  const daily7DayDrivers = useMemo(
+    () =>
+      buildSummaryTrendDrivers(
+        activeBucket ? activeBucket.tickets : tickets,
+        daily7DayTrends,
+        previousBucket ? previousBucket.tickets : null
+      ),
+    [activeBucket, tickets, daily7DayTrends, previousBucket]
+  );
+
   const volumeDelta =
     activeBucket && previousBucket
       ? computePercentChange(activeBucket.createdCount, previousBucket.createdCount)
@@ -232,6 +254,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         criticalVolumeThreshold={criticalVolumeThreshold}
         onDrillToExplorer={onDrillToExplorer}
       />
+
+      {/* Direct Period-over-Period Comparison (WoW / MoM / QoQ) */}
+      {comparePreviousPeriod && (
+        <PeriodOverPeriodPanel
+          granularity={granularity}
+          activeBucket={activeBucket}
+          previousBucket={previousBucket}
+          defaultCurrentKey={defaultCurrentKey}
+          onSelectPeriodKey={selectPeriodAndEnsureVisible}
+          onDrillToExplorer={onDrillToExplorer}
+        />
+      )}
 
       {/* Customizable Pinned Metrics Board */}
       <PinnedMetricsGrid
@@ -315,7 +349,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       )}
 
-      {/* Top Insights & Trend Annotations (Department spikes, volume shifts, SLA outliers) */}
+      {/* Top Insights & Trend Annotations (Group spikes, volume shifts, SLA outliers) */}
       <TopInsightsCard
         insights={topInsights}
         granularity={granularity}
@@ -434,6 +468,30 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         />
       </div>
 
+      {/* SLA Breaches Over Time */}
+      <SlaBreachesOverTimeChart
+        tickets={tickets}
+        buckets={buckets}
+        granularity={granularity}
+        activeBucket={activeBucket}
+        previousBucket={previousBucket}
+        selectedPeriodKey={activeBucket?.key ?? null}
+        scopeMode={scopeMode}
+        comparePreviousPeriod={comparePreviousPeriod}
+        windowSize={windowSize}
+        windowOffset={windowOffset}
+        onSelectPeriod={selectPeriodAndEnsureVisible}
+        onDrillToExplorer={onDrillToExplorer}
+      />
+
+      {/* Open Ticket Aging Heatmap across Selected Groups */}
+      <TicketAgingHeatmap
+        tickets={tickets}
+        focusedBucket={scopeMode === 'period' ? activeBucket : null}
+        activeScopeLabel={activeScopeLabel}
+        onDrillToExplorer={onDrillToExplorer}
+      />
+
       {/* Period Drill-Down Breakdown */}
       {activeBucket && (
         <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
@@ -536,9 +594,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 py-5 border-b border-slate-100 dark:border-slate-800">
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Created</div>
-              <div className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {activeBucket.createdCount}
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {activeBucket.createdCount}
+                </span>
+                <DailySparkline
+                  size="sm"
+                  points={daily7DayTrends.intake}
+                  metricLabel="Daily created"
+                  tone="navy"
+                  polarity="neutral"
+                />
               </div>
+              <TrendDriverLine driver={daily7DayDrivers.intake} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
                 <div className="mt-1 text-[11px]">
                   <PercentChangeIndicator
@@ -553,9 +621,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Resolved</div>
-              <div className="mt-1 text-xl font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                {activeBucket.resolvedCount}
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="text-xl font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {activeBucket.resolvedCount}
+                </span>
+                <DailySparkline
+                  size="sm"
+                  points={daily7DayTrends.resolved}
+                  metricLabel="Daily resolved"
+                  tone="positive"
+                  polarity="higher_better"
+                />
               </div>
+              <TrendDriverLine driver={daily7DayDrivers.resolved} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
                 <div className="mt-1 text-[11px]">
                   <PercentChangeIndicator
@@ -570,9 +648,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Still Open</div>
-              <div className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {activeBucket.openBacklogCount}
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {activeBucket.openBacklogCount}
+                </span>
+                <DailySparkline
+                  size="sm"
+                  points={daily7DayTrends.activeOpen}
+                  metricLabel="Open backlog"
+                  tone="slate"
+                  polarity="higher_worse"
+                />
               </div>
+              <TrendDriverLine driver={daily7DayDrivers.activeOpen} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
                 <div className="mt-1 text-[11px]">
                   <PercentChangeIndicator
@@ -587,9 +675,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Median Resolution</div>
-              <div className="mt-1 text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {formatHours(activeBucket.medianResolutionHours)}
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {formatHours(activeBucket.medianResolutionHours)}
+                </span>
+                <DailySparkline
+                  size="sm"
+                  points={daily7DayTrends.medianResolutionHours}
+                  metricLabel="Median resolution"
+                  tone="slate"
+                  polarity="higher_worse"
+                />
               </div>
+              <TrendDriverLine driver={daily7DayDrivers.medianResolutionHours} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
                 <div className="mt-1 text-[11px]">
                   <PercentChangeIndicator
@@ -604,15 +702,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
             <div>
               <div className="text-xs text-slate-500 dark:text-slate-400">Period SLA Rate</div>
-              <div
-                className={`mt-1 text-xl font-semibold font-mono tabular-nums ${
-                  activeBucket.slaCompliancePct >= 90
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-red-700 dark:text-red-400'
-                }`}
-              >
-                {activeBucket.slaCompliancePct}%
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span
+                  className={`text-xl font-semibold font-mono tabular-nums ${
+                    activeBucket.slaCompliancePct >= 90
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-red-700 dark:text-red-400'
+                  }`}
+                >
+                  {activeBucket.slaCompliancePct}%
+                </span>
+                <DailySparkline
+                  size="sm"
+                  points={daily7DayTrends.slaCompliancePct}
+                  metricLabel="SLA rate"
+                  tone={activeBucket.slaCompliancePct >= 90 ? 'positive' : 'danger'}
+                  polarity="higher_better"
+                />
               </div>
+              <TrendDriverLine driver={daily7DayDrivers.slaCompliancePct} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
                 <div className="mt-1 text-[11px]">
                   <PercentChangeIndicator

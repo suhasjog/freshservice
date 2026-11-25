@@ -2,6 +2,10 @@ import React, {useEffect, useState} from 'react';
 import {Activity, AlertTriangle, CheckCircle2, Moon, RotateCcw, SlidersHorizontal, Sun, X} from 'lucide-react';
 import type {AnomalySensitivity, AppSettings} from '../../types/ticket';
 import type {ThemeMode} from '../../App';
+import {
+  DEFAULT_FRESHSERVICE_DOMAIN,
+  normalizeFreshserviceHost,
+} from '../../utils/freshserviceUrl';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -9,6 +13,7 @@ interface SettingsModalProps {
   settings: AppSettings;
   currentFilteredCount: number;
   activeScopeLabel: string;
+  detectedFreshserviceDomain?: string | null;
   onChangeSettings: (next: AppSettings) => void;
   onResetDefaults: () => void;
   theme?: ThemeMode;
@@ -49,6 +54,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   currentFilteredCount,
   activeScopeLabel,
+  detectedFreshserviceDomain,
   onChangeSettings,
   onResetDefaults,
   theme = 'dark',
@@ -77,7 +83,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     settings.anomalyDetectionEnabled &&
     settings.anomalySensitivity === 'standard' &&
     !settings.criticalVolumeAlertEnabled &&
-    settings.criticalVolumeThreshold === 400;
+    settings.criticalVolumeThreshold === 400 &&
+    !settings.freshserviceDomain;
 
   const isAlertTriggered =
     settings.criticalVolumeAlertEnabled &&
@@ -439,6 +446,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : `Within ${settings.criticalVolumeThreshold} limit`}
               </span>
             </div>
+          </div>
+        </div>
+
+        {/* Freshservice Deep-Link Domain Section */}
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            Freshservice Ticket Links
+          </div>
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/60 space-y-2.5">
+            <label
+              htmlFor="freshservice-domain-input"
+              className="block text-sm font-semibold text-slate-900 dark:text-slate-100"
+            >
+              Freshservice Workspace Domain
+            </label>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Ticket ID links open directly in Freshservice at{' '}
+              <span className="font-mono text-slate-800 dark:text-slate-200">
+                https://
+                {normalizeFreshserviceHost(
+                  detectedFreshserviceDomain || settings.freshserviceDomain
+                ) || DEFAULT_FRESHSERVICE_DOMAIN}
+                /a/tickets/&lt;id&gt;
+              </span>
+              .
+            </p>
+            <input
+              id="freshservice-domain-input"
+              type="text"
+              value={settings.freshserviceDomain ?? ''}
+              onChange={(e) =>
+                onChangeSettings({
+                  ...settings,
+                  freshserviceDomain: e.target.value,
+                })
+              }
+              placeholder={detectedFreshserviceDomain || DEFAULT_FRESHSERVICE_DOMAIN}
+              className="w-full px-3 py-1.5 text-xs font-mono bg-white dark:bg-[#0F1B2E] border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+            />
           </div>
         </div>
 
