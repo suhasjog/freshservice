@@ -42,48 +42,48 @@ function getHeatCellClass(
   maxCellCount: number
 ): string {
   if (count === 0) {
-    return 'bg-slate-50/80 dark:bg-slate-800/35 text-slate-400 dark:text-slate-500 border-slate-200/80 dark:border-slate-800';
+    return 'bg-md-surface-low text-md-on-surface-variant/60 border-md-outline-variant/50';
   }
   const ratio = count / Math.max(1, maxCellCount);
 
   if (bucketKey === 'over_7d') {
     if (ratio >= 0.65) {
-      return 'bg-red-200/90 dark:bg-red-900/80 text-red-950 dark:text-red-100 border-red-300 dark:border-red-700 font-semibold';
+      return 'bg-md-error-container text-md-on-error-container border-md-error/60 font-semibold';
     }
     if (ratio >= 0.3) {
-      return 'bg-red-100 dark:bg-red-950/75 text-red-900 dark:text-red-200 border-red-200 dark:border-red-800 font-semibold';
+      return 'bg-md-error-container/80 text-md-on-error-container border-md-error/40 font-semibold';
     }
-    return 'bg-red-50 dark:bg-red-950/45 text-red-800 dark:text-red-300 border-red-200/80 dark:border-red-900/70';
+    return 'bg-md-error-container/50 text-md-error border-md-error/25';
   }
 
   if (bucketKey === '48h_7d') {
     if (ratio >= 0.65) {
-      return 'bg-amber-200/90 dark:bg-amber-900/75 text-amber-950 dark:text-amber-100 border-amber-300 dark:border-amber-700 font-semibold';
+      return 'bg-md-warning-container text-md-on-warning-container border-md-warning/60 font-semibold';
     }
     if (ratio >= 0.3) {
-      return 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800 font-semibold';
+      return 'bg-md-warning-container/80 text-md-on-warning-container border-md-warning/40 font-semibold';
     }
-    return 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-900/70';
+    return 'bg-md-warning-container/50 text-md-warning border-md-warning/25';
   }
 
   if (bucketKey === '24_48h') {
     if (ratio >= 0.65) {
-      return 'bg-indigo-200/85 dark:bg-indigo-900/75 text-indigo-950 dark:text-indigo-100 border-indigo-300 dark:border-indigo-700 font-semibold';
+      return 'bg-md-accent-container text-md-on-accent-container border-md-accent/60 font-semibold';
     }
     if (ratio >= 0.3) {
-      return 'bg-indigo-100 dark:bg-indigo-950/65 text-indigo-900 dark:text-indigo-200 border-indigo-200 dark:border-indigo-800';
+      return 'bg-md-accent-container/80 text-md-on-accent-container border-md-accent/40';
     }
-    return 'bg-indigo-50/90 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-300 border-indigo-200/70 dark:border-indigo-900/60';
+    return 'bg-md-accent-container/50 text-md-accent border-md-accent/25';
   }
 
   // 0_24h
   if (ratio >= 0.65) {
-    return 'bg-sky-200/85 dark:bg-sky-900/75 text-sky-950 dark:text-sky-100 border-sky-300 dark:border-sky-700 font-semibold';
+    return 'bg-md-secondary-container text-md-on-secondary-container border-md-primary/50 font-semibold';
   }
   if (ratio >= 0.3) {
-    return 'bg-sky-100 dark:bg-sky-950/65 text-sky-900 dark:text-sky-200 border-sky-200 dark:border-sky-800';
+    return 'bg-md-secondary-container/80 text-md-on-secondary-container border-md-primary/35';
   }
-  return 'bg-sky-50/90 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200/70 dark:border-sky-900/60';
+  return 'bg-md-primary-container/55 text-md-primary border-md-primary/25';
 }
 
 export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
@@ -109,14 +109,14 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
   return (
     <section
       aria-label="Ticket Aging Heatmap"
-      className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5"
+      className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 space-y-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base font-display font-semibold text-md-on-surface">
             Ticket Aging Heatmap
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-md-on-surface-variant mt-0.5">
             Open &amp; pending queue categorized by age across{' '}
             {activeScopeLabel === 'All Tickets' ? 'all groups' : activeScopeLabel} · Click any cell
             to inspect bottlenecks
@@ -128,15 +128,15 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
             <div
               role="group"
               aria-label="Aging heatmap ticket scope"
-              className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg"
+              className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full"
             >
               <button
                 type="button"
                 onClick={() => setQueueScope('all_open')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   queueScope === 'all_open'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 All Open Backlog
@@ -144,10 +144,10 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
               <button
                 type="button"
                 onClick={() => setQueueScope('focused_period')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   queueScope === 'focused_period'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 {focusedBucket.label} Only
@@ -158,39 +158,35 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
       </div>
 
       {/* Compact Bottleneck Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3 border-y border-slate-100 dark:border-slate-800">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3 border-y border-md-outline-variant/60">
         <div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">Open Backlog</div>
-          <div className="mt-0.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+          <div className="text-xs text-md-on-surface-variant">Open Backlog</div>
+          <div className="mt-0.5 text-lg font-bold font-mono tabular-nums text-md-on-surface">
             {heatmap.totalOpen}
           </div>
         </div>
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Aging &gt; 48h</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Aging &gt; 48h</div>
           <div
             className={`mt-0.5 text-lg font-bold font-mono tabular-nums ${
-              heatmap.totalOver48h > 0
-                ? 'text-amber-700 dark:text-amber-400'
-                : 'text-emerald-700 dark:text-emerald-400'
+              heatmap.totalOver48h > 0 ? 'text-md-warning' : 'text-md-tertiary'
             }`}
           >
             {heatmap.totalOver48h}
           </div>
         </div>
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Critical &gt; 7 Days</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Critical &gt; 7 Days</div>
           <div
             className={`mt-0.5 text-lg font-bold font-mono tabular-nums ${
-              heatmap.columnTotals.over_7d > 0
-                ? 'text-[#B91C1C] dark:text-red-400'
-                : 'text-emerald-700 dark:text-emerald-400'
+              heatmap.columnTotals.over_7d > 0 ? 'text-md-error' : 'text-md-tertiary'
             }`}
           >
             {heatmap.columnTotals.over_7d}
           </div>
         </div>
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Primary Bottleneck</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Primary Bottleneck</div>
           {topBottleneck ? (
             <button
               type="button"
@@ -202,15 +198,15 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
                   statusGroup: 'active',
                 })
               }
-              className="mt-0.5 text-sm font-semibold text-[#0B2545] dark:text-sky-300 hover:text-[#B91C1C] dark:hover:text-red-400 truncate block max-w-full text-left cursor-pointer"
+              className="mt-0.5 text-sm font-semibold text-md-primary hover:underline truncate block max-w-full text-left cursor-pointer"
             >
               {topBottleneck.group}{' '}
-              <span className="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-mono tabular-nums text-xs text-md-on-surface-variant">
                 ({topBottleneck.over48hCount} &gt;48h)
               </span>
             </button>
           ) : (
-            <div className="mt-0.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+            <div className="mt-0.5 text-sm font-medium text-md-tertiary">
               No open backlog
             </div>
           )}
@@ -218,24 +214,24 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
       </div>
 
       {heatmap.rows.length === 0 ? (
-        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">
+        <div className="py-10 text-center text-xs text-md-on-surface-variant border border-dashed border-md-outline-variant rounded-2xl">
           No open or pending tickets exist in this filter scope.
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-md-outline-variant/70 text-xs text-md-on-surface-variant">
                 <th className="py-2.5 pr-4 font-medium whitespace-nowrap">Group</th>
                 {AGE_COLUMNS.map((col) => (
                   <th
                     key={col.key}
                     className="py-2.5 px-1.5 text-center font-medium whitespace-nowrap"
                   >
-                    <div className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                    <div className="font-mono tabular-nums text-md-on-surface">
                       {col.label}
                     </div>
-                    <div className="text-[11px] font-normal text-slate-400 dark:text-slate-500">
+                    <div className="text-[11px] font-normal text-md-on-surface-variant">
                       {col.sublabel}
                     </div>
                   </th>
@@ -244,11 +240,11 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
                 <th className="py-2.5 pl-4 text-right font-medium whitespace-nowrap">Avg Age</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+            <tbody className="divide-y divide-md-outline-variant/40 text-sm">
               {heatmap.rows.map((row) => (
                 <tr
                   key={row.group}
-                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                  className="hover:bg-md-surface-low transition-colors"
                 >
                   <td className="py-2.5 pr-4 whitespace-nowrap">
                     <button
@@ -262,10 +258,10 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
                       }
                       className="text-left group cursor-pointer"
                     >
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 group-hover:text-sky-700 dark:group-hover:text-sky-300">
+                      <div className="text-xs font-semibold text-md-on-surface group-hover:text-md-primary">
                         {row.group}
                       </div>
-                      <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <div className="text-[11px] font-mono tabular-nums text-md-on-surface-variant">
                         {row.breachedOpen > 0
                           ? `${row.breachedOpen} SLA breached`
                           : 'No SLA breaches'}
@@ -288,7 +284,7 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
                             })
                           }
                           title={`${row.group} · ${col.label}: ${cell.count} open (${cell.breachedCount} breached, ${cell.urgentHighCount} Urgent/High)`}
-                          className={`w-full min-w-[68px] h-10 rounded-md border text-xs font-mono tabular-nums transition-all focus-visible:outline-2 focus-visible:outline-sky-600 ${
+                          className={`w-full min-w-[68px] h-10 rounded-xl border text-xs font-mono tabular-nums transition-all focus-visible:outline-2 focus-visible:outline-md-primary ${
                             cell.count > 0
                               ? 'cursor-pointer hover:brightness-95 dark:hover:brightness-110'
                               : 'cursor-default'
@@ -304,10 +300,10 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
                       </td>
                     );
                   })}
-                  <td className="py-2.5 pl-4 text-right text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  <td className="py-2.5 pl-4 text-right text-xs font-mono tabular-nums font-semibold text-md-on-surface whitespace-nowrap">
                     {row.totalOpen}
                   </td>
-                  <td className="py-2.5 pl-4 text-right text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <td className="py-2.5 pl-4 text-right text-xs font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
                     {row.avgAgeHours >= 48
                       ? `${(row.avgAgeHours / 24).toFixed(1)}d`
                       : formatHours(row.avgAgeHours)}
@@ -316,7 +312,7 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200">
+              <tr className="border-t border-md-outline-variant text-xs font-semibold text-md-on-surface">
                 <td className="py-2.5 pr-4">All Selected Groups</td>
                 {AGE_COLUMNS.map((col) => (
                   <td
@@ -329,7 +325,7 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
                 <td className="py-2.5 pl-4 text-right font-mono tabular-nums">
                   {heatmap.totalOpen}
                 </td>
-                <td className="py-2.5 pl-4 text-right text-slate-400 dark:text-slate-500 font-mono">
+                <td className="py-2.5 pl-4 text-right text-md-on-surface-variant font-mono">
                   —
                 </td>
               </tr>
@@ -338,23 +334,23 @@ export const TicketAgingHeatmap: React.FC<TicketAgingHeatmapProps> = ({
         </div>
       )}
 
-      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+      <div className="pt-2.5 border-t border-md-outline-variant/60 flex flex-wrap items-center justify-between gap-3 text-xs text-md-on-surface-variant">
         <div className="flex flex-wrap items-center gap-4">
           <span>Queue Age Intensity:</span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-sky-100 dark:bg-sky-950 border border-sky-200 dark:border-sky-800 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-md-secondary-container border border-md-primary/40 inline-block" />
             0–24h Fresh
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-indigo-100 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-md-accent-container border border-md-accent/40 inline-block" />
             24–48h Watch
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-amber-100 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-md-warning-container border border-md-warning/40 inline-block" />
             48h–7d Aging
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-red-100 dark:bg-red-950 border border-red-200 dark:border-red-800 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-md-error-container border border-md-error/40 inline-block" />
             &gt;7d Bottleneck
           </span>
         </div>

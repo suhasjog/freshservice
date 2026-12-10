@@ -11,10 +11,10 @@ interface WeeklySparklineProps {
 }
 
 const TONE_CLASS: Record<SparklineTone, string> = {
-  navy: 'text-[#0B2545] dark:text-sky-400',
-  danger: 'text-[#B91C1C] dark:text-red-400',
-  positive: 'text-emerald-700 dark:text-emerald-400',
-  amber: 'text-amber-700 dark:text-amber-400',
+  navy: 'text-md-primary',
+  danger: 'text-md-error',
+  positive: 'text-md-tertiary',
+  amber: 'text-md-warning',
 };
 
 export const WeeklySparkline: React.FC<WeeklySparklineProps> = ({
@@ -145,7 +145,7 @@ export const WeeklySparkline: React.FC<WeeklySparklineProps> = ({
                 fill="currentColor"
                 className={
                   isLast || isHovered
-                    ? 'stroke-white dark:stroke-[#0F1B2E]'
+                    ? 'stroke-md-surface-lowest'
                     : 'opacity-75'
                 }
                 strokeWidth={isLast || isHovered ? 1.2 : 0}
@@ -155,16 +155,16 @@ export const WeeklySparkline: React.FC<WeeklySparklineProps> = ({
         })}
       </svg>
 
-      <span className="text-[10px] leading-none font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+      <span className="text-[10px] leading-none font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
         {hoveredPoint ? (
           <>
-            {hoveredPoint.pt.key.slice(5)}: <strong className="text-slate-700 dark:text-slate-200">{hoveredPoint.pt.count}</strong>
+            {hoveredPoint.pt.key.slice(5)}: <strong className="text-md-on-surface">{hoveredPoint.pt.count}</strong>
           </>
         ) : (
           <>
             {caption}
             {deltaPct !== null && (
-              <span className="ml-1 text-slate-400 dark:text-slate-500">
+              <span className="ml-1 text-md-on-surface-variant/80">
                 ({deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`})
               </span>
             )}

@@ -5,6 +5,7 @@ import type {
   TicketStatus,
   TicketType,
 } from '../types/ticket';
+import {isTicketClosedStatus} from './ticketStatus';
 
 function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
@@ -64,11 +65,17 @@ function normalizePriority(raw: string | undefined): TicketPriority {
 }
 
 function normalizeStatus(raw: string | undefined): TicketStatus {
-  const v = (raw || '').toLowerCase();
-  if (v.includes('pend') || v.includes('wait') || v === '3') return 'Pending';
-  if (v.includes('resolv') || v === '4') return 'Resolved';
-  if (v.includes('clos') || v === '5') return 'Closed';
-  return 'Open';
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return 'Open';
+
+  const v = trimmed.toLowerCase();
+  if (v === '2' || v === 'open') return 'Open';
+  if (v === '3' || v === 'pending') return 'Pending';
+  if (v === '4' || v === 'resolved') return 'Resolved';
+  if (v === '5' || v === 'closed') return 'Closed';
+  if (/^\d+$/.test(trimmed)) return `Status #${trimmed}`;
+
+  return trimmed;
 }
 
 function normalizeType(raw: string | undefined): TicketType {
@@ -183,7 +190,7 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
 
     const subject = pickField(item, ['subject', 'title', 'summary']) || `Ticket #${id}`;
     const priority = normalizePriority(pickField(item, ['priority']));
-    const status = normalizeStatus(pickField(item, ['status', 'state']));
+    const status = normalizeStatus(pickField(item, ['statusname', 'statuslabel', 'status', 'state']));
     const type = normalizeType(pickField(item, ['type', 'tickettype']));
     const category = pickField(item, ['category', 'subcategory', 'itemcategory']) || 'General IT';
     const agent = pickField(item, ['agent', 'responder', 'assignee', 'assignedto', 'agentname']) || 'Unassigned';
@@ -259,12 +266,13 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
         : null;
     const firstResponseHours = parsedFrHrs ?? computedFrHrs;
 
+    const statusClosed = isTicketClosedStatus(status);
     const slaRaw = (pickField(item, ['slabreached', 'resolutionslastatus', 'slastatus']) || '').toLowerCase();
     const slaBreached = slaRaw
       ? slaRaw.includes('true') || slaRaw.includes('breach') || slaRaw.includes('violat') || slaRaw === 'yes'
       : resolvedDate
         ? resolvedDate.getTime() > dueByDate.getTime()
-        : status !== 'Resolved' && status !== 'Closed' && Date.now() > dueByDate.getTime();
+        : !statusClosed && Date.now() > dueByDate.getTime();
 
     const reopenedRaw = pickField(item, ['reopenedcount', 'reopened']);
     const reopenedCount = reopenedRaw ? Number.parseInt(reopenedRaw, 10) || 0 : 0;
@@ -285,7 +293,7 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
       firstResponseAt: firstRespDate ? firstRespDate.toISOString() : null,
       resolvedAt:
         resolvedDate?.toISOString() ??
-        (status === 'Resolved' || status === 'Closed'
+        (statusClosed
           ? new Date(createdDate.getTime() + (resolutionHours ?? 4) * 3600_000).toISOString()
           : null),
       dueBy: dueByDate.toISOString(),

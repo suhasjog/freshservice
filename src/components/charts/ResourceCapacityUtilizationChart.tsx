@@ -34,32 +34,32 @@ function statusMeta(status: AgentCapacityStatus): {
       return {
         label: 'Over Capacity',
         shortLabel: 'Over',
-        barClass: 'fill-red-600 dark:fill-red-500',
-        textClass: 'text-[#B91C1C] dark:text-red-400 fill-[#B91C1C] dark:fill-red-400',
-        rowBgClass: 'fill-red-50/70 dark:fill-red-950/25',
+        barClass: 'fill-md-error',
+        textClass: 'text-md-error fill-md-error',
+        rowBgClass: 'fill-md-error-container/35',
       };
     case 'above_typical':
       return {
         label: 'Above Typical',
         shortLabel: 'Above',
-        barClass: 'fill-amber-500 dark:fill-amber-400',
-        textClass: 'text-amber-700 dark:text-amber-400 fill-amber-700 dark:fill-amber-400',
-        rowBgClass: 'fill-amber-50/60 dark:fill-amber-950/20',
+        barClass: 'fill-md-warning',
+        textClass: 'text-md-warning fill-md-warning',
+        rowBgClass: 'fill-md-warning-container/35',
       };
     case 'within_capacity':
       return {
         label: 'Within Typical',
         shortLabel: 'Nominal',
-        barClass: 'fill-sky-600 dark:fill-sky-400',
-        textClass: 'text-slate-700 dark:text-slate-300 fill-slate-700 dark:fill-slate-300',
+        barClass: 'fill-md-primary',
+        textClass: 'text-md-on-surface-variant fill-md-on-surface-variant',
         rowBgClass: 'fill-transparent',
       };
     case 'underutilized':
       return {
         label: 'Light Load',
         shortLabel: 'Light',
-        barClass: 'fill-slate-400 dark:fill-slate-500',
-        textClass: 'text-slate-500 dark:text-slate-400 fill-slate-500 dark:fill-slate-400',
+        barClass: 'fill-md-outline',
+        textClass: 'text-md-on-surface-variant fill-md-on-surface-variant',
         rowBgClass: 'fill-transparent',
       };
   }
@@ -144,12 +144,12 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
     return (
       <section
         aria-label="Resource Capacity Utilization"
-        className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6"
+        className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6"
       >
-        <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-base font-display font-semibold text-md-on-surface">
           Resource Capacity Utilization
         </h2>
-        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+        <div className="py-10 text-center text-xs text-md-on-surface-variant">
           No agent workload records match the current filters.
         </div>
       </section>
@@ -190,27 +190,27 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
   return (
     <section
       aria-label="Resource Capacity Utilization"
-      className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5"
+      className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 space-y-5"
     >
       {/* Header & Interactive Controls */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-display font-semibold text-md-on-surface">
               Resource Capacity Utilization
             </h2>
             {utilization.aboveTypicalCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[#B91C1C] dark:text-red-400 font-mono tabular-nums">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-md-error font-mono tabular-nums">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 {utilization.aboveTypicalCount} of {utilization.items.length} above typical
               </span>
             ) : (
-              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="text-xs font-medium text-md-tertiary">
                 All agents within historical baseline
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-md-on-surface-variant mt-0.5">
             {utilization.targetWeekKey === currentWeekKey ? 'Current week' : 'Selected week'} (
             {utilization.targetWeekLabel}) ticket load vs each agent&apos;s{' '}
             {utilization.priorWeeksCount > 0
@@ -224,15 +224,15 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
             <div
               role="group"
               aria-label="Capacity comparison week"
-              className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg"
+              className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full"
             >
               <button
                 type="button"
                 onClick={() => setWeekScope('current')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   weekScope === 'current'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 Current ({currentWeekObj.key.slice(5)})
@@ -240,10 +240,10 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
               <button
                 type="button"
                 onClick={() => setWeekScope('selected')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   weekScope === 'selected'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 Selected ({selectedWeekObj.key.slice(5)})
@@ -255,15 +255,15 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
           <div
             role="group"
             aria-label="Filter agents by capacity status"
-            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg"
+            className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full"
           >
             <button
               type="button"
               onClick={() => setFilterMode('all')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 filterMode === 'all'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-md-secondary-container text-md-on-secondary-container'
+                  : 'text-md-on-surface-variant hover:text-md-on-surface'
               }`}
             >
               All ({utilization.items.length})
@@ -271,10 +271,10 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
             <button
               type="button"
               onClick={() => setFilterMode('above_typical')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 filterMode === 'above_typical'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-md-secondary-container text-md-on-secondary-container'
+                  : 'text-md-on-surface-variant hover:text-md-on-surface'
               }`}
             >
               Above Typical ({utilization.aboveTypicalCount})
@@ -285,7 +285,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
           <div
             role="group"
             aria-label="Sort agent capacity chart"
-            className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg"
+            className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full"
           >
             {(
               [
@@ -298,10 +298,10 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                 key={opt.key}
                 type="button"
                 onClick={() => setSortMode(opt.key)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   sortMode === opt.key
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 {opt.label}
@@ -312,74 +312,74 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
       </div>
 
       {/* Unboxed Capacity Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3 border-y border-slate-100 dark:border-slate-800">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3 border-y border-md-outline-variant/60">
         <div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">Agents Above Typical</div>
+          <div className="text-xs text-md-on-surface-variant">Agents Above Typical</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span
               className={`text-lg font-bold font-mono tabular-nums ${
                 utilization.overCapacityCount > 0
-                  ? 'text-[#B91C1C] dark:text-red-400'
+                  ? 'text-md-error'
                   : utilization.aboveTypicalCount > 0
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
+                    ? 'text-md-warning'
+                    : 'text-md-tertiary'
               }`}
             >
               {utilization.aboveTypicalCount}
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-mono tabular-nums text-md-on-surface-variant">
               of {utilization.items.length} active
             </span>
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-md-on-surface-variant">
             {utilization.overCapacityCount} at 125%+ of historical avg
           </div>
         </div>
 
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Team Load vs Baseline</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Team Load vs Baseline</div>
           <div className="mt-0.5 flex items-baseline gap-2">
-            <span className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <span className="text-lg font-bold font-mono tabular-nums text-md-on-surface">
               {utilization.totalCurrentLoad}
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-mono tabular-nums text-md-on-surface-variant">
               vs {utilization.totalHistoricalAvg.toFixed(1)} avg
             </span>
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-md-on-surface-variant">
             {utilization.teamUtilizationVsAvgPct !== null
               ? `${utilization.teamUtilizationVsAvgPct}% of team weekly baseline`
               : 'Initial week baseline'}
           </div>
         </div>
 
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Within Typical Range</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Within Typical Range</div>
           <div className="mt-0.5 flex items-baseline gap-2">
-            <span className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <span className="text-lg font-bold font-mono tabular-nums text-md-on-surface">
               {utilization.withinCapacityCount}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">agents</span>
+            <span className="text-xs text-md-on-surface-variant">agents</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] text-md-on-surface-variant">
             At or below historical avg
           </div>
         </div>
 
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Highest Utilization</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Highest Utilization</div>
           {peakAgent ? (
             <button
               type="button"
               onClick={() => handleRowClick(peakAgent.agent)}
-              className="mt-0.5 text-sm font-semibold text-[#0B2545] dark:text-sky-300 hover:text-sky-700 dark:hover:text-sky-200 truncate block max-w-full text-left cursor-pointer"
+              className="mt-0.5 text-sm font-semibold text-md-primary hover:underline truncate block max-w-full text-left cursor-pointer"
             >
               {peakAgent.agent}{' '}
               <span
                 className={`font-mono tabular-nums text-xs ${
                   peakAgent.isAboveTypical
                     ? statusMeta(peakAgent.status).textClass
-                    : 'text-slate-500 dark:text-slate-400'
+                    : 'text-md-on-surface-variant'
                 }`}
               >
                 (
@@ -390,9 +390,9 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
               </span>
             </button>
           ) : (
-            <div className="mt-0.5 text-sm text-slate-500">—</div>
+            <div className="mt-0.5 text-sm text-md-on-surface-variant">—</div>
           )}
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-md-on-surface-variant">
             {peakAgent
               ? `${peakAgent.currentLoad} tickets vs ${peakAgent.historicalAvg.toFixed(1)} avg`
               : 'No data'}
@@ -401,32 +401,32 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-md-on-surface-variant">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-xs bg-red-600 dark:bg-red-500 inline-block" />
+            <span className="w-3 h-2.5 rounded-xs bg-md-error inline-block" />
             Over Capacity (125%+ of avg)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-xs bg-amber-500 dark:bg-amber-400 inline-block" />
+            <span className="w-3 h-2.5 rounded-xs bg-md-warning inline-block" />
             Above Typical (101–124%)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-2.5 rounded-xs bg-sky-600 dark:bg-sky-400 inline-block" />
+            <span className="w-3 h-2.5 rounded-xs bg-md-primary inline-block" />
             Within Typical (65–100%)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-slate-300/80 dark:bg-slate-600/70 border-r-2 border-slate-900 dark:border-white inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-md-surface-high border-r-2 border-md-on-surface inline-block" />
             Historical Weekly Avg
           </span>
           {showTargetLine && (
-            <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-              <span className="w-3 border-t border-dashed border-sky-700 dark:border-sky-400 inline-block" />
+            <span className="inline-flex items-center gap-1.5 text-md-on-surface-variant">
+              <span className="w-3 border-t border-dashed border-md-primary inline-block" />
               Team Target ({weeklyTarget}/wk)
             </span>
           )}
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-xs text-md-on-surface-variant">
           Click any agent row to inspect weekly tickets
         </span>
       </div>
@@ -434,16 +434,16 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
       {/* Bullet Benchmark SVG Chart */}
       {sortedAndFilteredItems.length === 0 ? (
         <div className="py-10 text-center space-y-2">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+          <p className="text-sm font-medium text-md-on-surface">
             No agents are currently above their historical weekly average in {utilization.targetWeekLabel}.
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-md-on-surface-variant">
             Every active agent is operating at or below their typical weekly load.
           </p>
           <button
             type="button"
             onClick={() => setFilterMode('all')}
-            className="mt-1 inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="mt-1 inline-flex items-center px-3.5 py-1.5 text-xs font-medium rounded-full border border-md-outline-variant text-md-on-surface hover:bg-md-surface-container cursor-pointer"
           >
             Show all {utilization.items.length} agents
           </button>
@@ -460,14 +460,14 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
             <text
               x={12}
               y={18}
-              className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium"
+              className="fill-md-on-surface-variant text-[10px] font-medium"
             >
               Agent &amp; Group
             </text>
             <text
               x={padLeft + plotW + 14}
               y={18}
-              className="fill-slate-500 dark:fill-slate-400 text-[10px] font-medium"
+              className="fill-md-on-surface-variant text-[10px] font-medium"
             >
               Load / Avg · Status
             </text>
@@ -482,14 +482,14 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                     y1={padTop - 4}
                     x2={tx}
                     y2={chartHeight - padBottom}
-                    className="stroke-slate-200 dark:stroke-slate-800"
+                    className="stroke-md-outline-variant/50"
                     strokeWidth="1"
                   />
                   <text
                     x={tx}
                     y={18}
                     textAnchor="middle"
-                    className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                    className="fill-md-on-surface-variant text-[10px] font-mono tabular-nums"
                   >
                     {tick}
                   </text>
@@ -505,7 +505,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                   y1={padTop - 4}
                   x2={xFor(weeklyTarget)}
                   y2={chartHeight - padBottom}
-                  className="stroke-sky-700/50 dark:stroke-sky-400/50"
+                  className="stroke-md-primary/50"
                   strokeWidth="1.25"
                   strokeDasharray="4 3"
                 />
@@ -558,12 +558,12 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                     y={y0 + 2}
                     width={width - 4}
                     height={rowHeight - 4}
-                    rx={6}
+                    rx={10}
                     className={
                       isSelected
-                        ? 'fill-sky-50/90 dark:fill-sky-950/55 stroke-sky-300 dark:stroke-sky-700'
+                        ? 'fill-md-secondary-container/45 stroke-md-primary'
                         : isHovered
-                          ? 'fill-slate-100/80 dark:fill-slate-800/70 stroke-slate-200 dark:stroke-slate-700'
+                          ? 'fill-md-surface-container/80 stroke-md-outline-variant'
                           : item.isAboveTypical
                             ? meta.rowBgClass
                             : 'fill-transparent'
@@ -578,7 +578,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                       y1={y0}
                       x2={width - 8}
                       y2={y0}
-                      className="stroke-slate-100 dark:stroke-slate-800/80 pointer-events-none"
+                      className="stroke-md-outline-variant/40 pointer-events-none"
                       strokeWidth="1"
                     />
                   )}
@@ -589,8 +589,8 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                     y={cy - 3}
                     className={`text-[12px] ${
                       item.isAboveTypical
-                        ? 'font-semibold fill-slate-900 dark:fill-slate-100'
-                        : 'font-medium fill-slate-800 dark:fill-slate-200'
+                        ? 'font-semibold fill-md-on-surface'
+                        : 'font-medium fill-md-on-surface'
                     }`}
                   >
                     {displayAgent}
@@ -598,7 +598,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                   <text
                     x={12}
                     y={cy + 11}
-                    className="text-[10px] fill-slate-500 dark:fill-slate-400"
+                    className="text-[10px] fill-md-on-surface-variant"
                   >
                     {displayGroup}
                   </text>
@@ -609,8 +609,8 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                     y={cy - 10}
                     width={plotW}
                     height={20}
-                    rx={4}
-                    className="fill-slate-100/90 dark:fill-slate-800/75"
+                    rx={6}
+                    className="fill-md-surface-container"
                   />
 
                   {/* Historical Weekly Average Baseline Band */}
@@ -620,8 +620,8 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                       y={cy - 10}
                       width={avgWidth}
                       height={20}
-                      rx={3}
-                      className="fill-slate-300/75 dark:fill-slate-600/60"
+                      rx={4}
+                      className="fill-md-surface-highest"
                     />
                   )}
 
@@ -632,7 +632,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                       y={cy - 5}
                       width={curWidth}
                       height={10}
-                      rx={3}
+                      rx={4}
                       className={meta.barClass}
                     />
                   ) : (
@@ -642,7 +642,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                       width={2}
                       height={10}
                       rx={1}
-                      className="fill-slate-300 dark:fill-slate-600"
+                      className="fill-md-outline-variant"
                     />
                   )}
 
@@ -652,7 +652,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                     y1={cy - 12}
                     x2={avgX}
                     y2={cy + 12}
-                    className="stroke-slate-900 dark:stroke-white pointer-events-none"
+                    className="stroke-md-on-surface pointer-events-none"
                     strokeWidth="2"
                     strokeLinecap="round"
                   />
@@ -661,10 +661,10 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                   <text
                     x={padLeft + plotW + 14}
                     y={cy - 2}
-                    className="text-[11px] font-mono tabular-nums fill-slate-900 dark:fill-slate-100 font-semibold"
+                    className="text-[11px] font-mono tabular-nums fill-md-on-surface font-semibold"
                   >
                     {item.currentLoad}{' '}
-                    <tspan className="font-normal fill-slate-500 dark:fill-slate-400">
+                    <tspan className="font-normal fill-md-on-surface-variant">
                       / {item.historicalAvg.toFixed(1)} avg
                     </tspan>
                   </text>
@@ -685,34 +685,34 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
 
       {/* Focused Agent Detail Strip */}
       {focusedItem && (
-        <div className="px-3.5 py-2.5 bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-700 text-slate-100 rounded-lg text-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 py-2.5 bg-md-tooltip-bg border border-md-tooltip-border text-md-tooltip-fg rounded-2xl text-xs flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <div>
-              <span className="font-semibold text-white">{focusedItem.agent}</span>{' '}
-              <span className="text-slate-400">({focusedItem.group})</span>
+              <span className="font-semibold text-md-tooltip-fg">{focusedItem.agent}</span>{' '}
+              <span className="text-md-tooltip-fg/70">({focusedItem.group})</span>
             </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-slate-200">
+            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-md-tooltip-fg/85">
               <span>
                 {utilization.targetWeekLabel}:{' '}
-                <strong className="text-white">{focusedItem.currentLoad}</strong> tickets
+                <strong className="text-md-tooltip-fg">{focusedItem.currentLoad}</strong> tickets
               </span>
-              <span className="text-slate-500" aria-hidden="true">
+              <span className="text-md-tooltip-fg/40" aria-hidden="true">
                 ·
               </span>
               <span>
-                Hist. Avg: <strong className="text-white">{focusedItem.historicalAvg.toFixed(1)}</strong>/wk
+                Hist. Avg: <strong className="text-md-tooltip-fg">{focusedItem.historicalAvg.toFixed(1)}</strong>/wk
                 {focusedItem.priorWeeksCount > 0 ? ` (peak ${focusedItem.priorPeakLoad})` : ''}
               </span>
-              <span className="text-slate-500" aria-hidden="true">
+              <span className="text-md-tooltip-fg/40" aria-hidden="true">
                 ·
               </span>
               <span
                 className={
                   focusedItem.status === 'over_capacity'
-                    ? 'text-red-300 font-semibold'
+                    ? 'text-md-tooltip-danger font-semibold'
                     : focusedItem.status === 'above_typical'
-                      ? 'text-amber-300 font-semibold'
-                      : 'text-sky-300'
+                      ? 'text-md-tooltip-warning font-semibold'
+                      : 'text-md-tooltip-info'
                 }
               >
                 {statusMeta(focusedItem.status).label} (
@@ -721,7 +721,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
                   : focusedItem.deltaFromAvg.toFixed(1)}{' '}
                 vs avg)
               </span>
-              <span className="text-slate-500" aria-hidden="true">
+              <span className="text-md-tooltip-fg/40" aria-hidden="true">
                 ·
               </span>
               <span>
@@ -734,7 +734,7 @@ export const ResourceCapacityUtilizationChart: React.FC<ResourceCapacityUtilizat
           <button
             type="button"
             onClick={() => onJumpToExplorerAgent(focusedItem.agent)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-md-tooltip-info hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
             Inspect tickets
             <ArrowRight className="w-3.5 h-3.5" />

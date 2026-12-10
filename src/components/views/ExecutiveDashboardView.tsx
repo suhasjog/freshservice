@@ -19,6 +19,7 @@ import {
   slicePeriodWindow,
 } from '../../utils/analytics';
 import {getDefaultWindowSize} from '../ui/PeriodWindowControl';
+import {isTicketActiveStatus, isTicketClosedStatus} from '../../utils/ticketStatus';
 import {ExecutiveKpiSummary} from './ExecutiveKpiSummary';
 
 export interface ExecutiveDrilldownPatch {
@@ -64,8 +65,8 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
     [tickets]
   );
 
-  // Executive scope defaults to Current Week + Period-over-Period Comparison
-  const [granularity, setGranularity] = useState<Granularity>('week');
+  // Executive scope defaults to Current Month + Period-over-Period Comparison
+  const [granularity, setGranularity] = useState<Granularity>('month');
   const [scopeMode, setScopeMode] = useState<'period' | 'all'>('period');
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
   const [compareTrends, setCompareTrends] = useState<boolean>(true);
@@ -276,14 +277,14 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
 
     const rows = Array.from(byGroup.entries()).map(([group, list]) => {
       const total = list.length;
-      const open = list.filter((t) => t.status === 'Open' || t.status === 'Pending');
+      const open = list.filter((t) => isTicketActiveStatus(t.status));
       const aging48h = open.filter(
         (t) => nowMs - new Date(t.createdAt).getTime() > 48 * 3600_000
       ).length;
       const breached = list.filter((t) => t.slaBreached).length;
       const slaPct = total > 0 ? Number((((total - breached) / total) * 100).toFixed(1)) : 100;
       const resHours = list
-        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .filter((t) => isTicketClosedStatus(t.status))
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null && Number.isFinite(h));
       const medianResHours = resHours.length > 0 ? percentile(resHours, 0.5) : null;
@@ -352,7 +353,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
 
     // Backlog Aging
     const nowMs = Date.now();
-    const active = scopedTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+    const active = scopedTickets.filter((t) => isTicketActiveStatus(t.status));
     const activeTotal = Math.max(1, active.length);
     const agingBuckets: Array<{
       key: ExecutiveDrilldownPatch['agingBucket'];
@@ -425,11 +426,11 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
 
   if (tickets.length === 0) {
     return (
-      <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-2">
-        <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+      <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-10 text-center space-y-2">
+        <h2 className="text-base font-display font-semibold text-md-on-surface">
           No Tickets Available
         </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-md-on-surface-variant">
           Load or sync Freshservice ticket records to view the Executive Dashboard.
         </p>
       </div>
@@ -453,8 +454,8 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
       {/* Minimal Executive Scope & Period Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-semibold text-[#0B2545] dark:text-sky-300">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-md-on-surface-variant">
+            <span className="font-semibold text-md-primary">
               Executive Dashboard
             </span>
             <span aria-hidden="true">·</span>
@@ -463,23 +464,23 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <span
               className={`font-medium ${
                 comparisonContext.slaPct >= 90
-                  ? 'text-emerald-700 dark:text-emerald-400'
+                  ? 'text-md-tertiary'
                   : comparisonContext.slaPct >= 80
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-[#B91C1C] dark:text-red-400'
+                    ? 'text-md-warning'
+                    : 'text-md-error'
               }`}
             >
               {postureLabel}
             </span>
           </div>
-          <h2 className="mt-1 text-2xl font-display font-bold tracking-tight text-slate-900 dark:text-slate-50">
+          <h2 className="mt-1 text-2xl font-display font-bold tracking-tight text-md-on-surface">
             IT Service Delivery &amp; SLA Posture
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Cadence Switcher */}
-          <div className="inline-flex items-center gap-0.5 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg">
+          <div className="inline-flex items-center gap-0.5 p-1 bg-md-surface-container rounded-full">
             {(['week', 'month', 'quarter'] as Granularity[]).map((g) => (
               <button
                 key={g}
@@ -489,10 +490,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                   setSelectedPeriodKey(null);
                   setHoveredTrendIdx(null);
                 }}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   granularity === g
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 {g === 'week' ? 'Weekly' : g === 'month' ? 'Monthly' : 'Quarterly'}
@@ -512,7 +513,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                   }
                 }}
                 aria-label={`Previous ${granularity}`}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+                className="p-1.5 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-low disabled:opacity-40 cursor-pointer"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
@@ -520,7 +521,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                 aria-label={`Select ${granularity}`}
                 value={activeBucket?.key ?? ''}
                 onChange={(e) => setSelectedPeriodKey(e.target.value)}
-                className="text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-100"
+                className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface"
               >
                 {allBuckets.map((b) => (
                   <option key={b.key} value={b.key}>
@@ -538,7 +539,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                   }
                 }}
                 aria-label={`Next ${granularity}`}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+                className="p-1.5 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-low disabled:opacity-40 cursor-pointer"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -546,7 +547,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedPeriodKey(defaultCurrentKey)}
-                  className="px-2.5 py-1.5 text-xs font-medium text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium text-md-on-primary-container bg-md-primary-container rounded-full whitespace-nowrap shrink-0 cursor-pointer hover:brightness-95"
                 >
                   Current
                 </button>
@@ -557,10 +558,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           <button
             type="button"
             onClick={() => setScopeMode((prev) => (prev === 'period' ? 'all' : 'period'))}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               scopeMode === 'all'
-                ? 'bg-[#0B2545] dark:bg-sky-600 text-white border-[#0B2545] dark:border-sky-500'
-                : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                : 'bg-md-surface-lowest text-md-on-surface border-md-outline-variant hover:bg-md-surface-low'
             }`}
           >
             {scopeMode === 'all' ? 'All History' : 'Period View'}
@@ -571,10 +572,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             aria-pressed={compareTrends}
             onClick={() => setCompareTrends((prev) => !prev)}
             title="Toggle period-over-period comparisons"
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               compareTrends
-                ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-200 dark:border-sky-800'
-                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                : 'bg-md-surface-lowest text-md-on-surface-variant border-md-outline-variant hover:bg-md-surface-low'
             }`}
           >
             <GitCompareArrows className="w-3.5 h-3.5" />
@@ -588,7 +589,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
               setGroupFilter(e.target.value);
               setSelectedPeriodKey(null);
             }}
-            className="text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200"
+            className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface"
           >
             <option value="All">All Groups</option>
             {groups.map((g) => (
@@ -608,7 +609,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                 statusGroup: 'all',
               })
             }
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[#0B2545] text-white hover:bg-[#13315C] dark:bg-sky-600 dark:hover:bg-sky-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-md-primary text-md-on-primary hover:brightness-110 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             Explore Tickets
             <ArrowRight className="w-3.5 h-3.5" />
@@ -634,30 +635,30 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         {/* Left: Delivery & SLA Trajectory */}
         <section
           aria-label="Service Delivery Trajectory"
-          className="xl:col-span-7 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 flex flex-col justify-between space-y-4"
+          className="xl:col-span-7 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 flex flex-col justify-between space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-display font-semibold text-md-on-surface">
                 {trajectoryMode === 'volume'
                   ? `Service Intake vs Resolution (${trendBuckets.length} ${granularity}s)`
                   : `SLA Attainment Trajectory (${trendBuckets.length} ${granularity}s)`}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-md-on-surface-variant mt-0.5">
                 {trajectoryMode === 'volume'
                   ? 'Track whether closure capacity keeps pace with incoming demand'
                   : 'Period-by-period SLA compliance against the 90% service objective'}
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-0.5 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg">
+            <div className="inline-flex items-center gap-0.5 p-1 bg-md-surface-container rounded-full">
               <button
                 type="button"
                 onClick={() => setTrajectoryMode('volume')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   trajectoryMode === 'volume'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 Throughput
@@ -665,10 +666,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setTrajectoryMode('sla')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   trajectoryMode === 'sla'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 SLA %
@@ -690,13 +691,13 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                           x2={chartW - padR}
                           y2={y}
                           strokeWidth="1"
-                          className="stroke-slate-200 dark:stroke-slate-800"
+                          className="stroke-md-outline-variant/40"
                         />
                         <text
                           x={padL - 6}
                           y={y + 3.5}
                           textAnchor="end"
-                          className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                          className="fill-md-on-surface-variant text-[10px] font-mono tabular-nums"
                         >
                           {Math.round(volCeil * t)}
                         </text>
@@ -711,7 +712,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                         strokeWidth="2.4"
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        className="stroke-[#0B2545] dark:stroke-sky-400"
+                        className="stroke-md-primary"
                         points={trendBuckets
                           .map((b, i) => `${cX(i)},${cYVol(b.createdCount)}`)
                           .join(' ')}
@@ -721,7 +722,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                         strokeWidth="2.4"
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        className="stroke-[#16A34A] dark:stroke-emerald-500"
+                        className="stroke-md-tertiary"
                         points={trendBuckets
                           .map((b, i) => `${cX(i)},${cYVol(b.resolvedCount)}`)
                           .join(' ')}
@@ -731,7 +732,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                           fill="none"
                           strokeWidth="1.5"
                           strokeDasharray="4 3"
-                          className="stroke-slate-400 dark:stroke-slate-500"
+                          className="stroke-md-outline"
                           points={trendBuckets
                             .map((_, i) => {
                               const prev = trendPrevBuckets[i];
@@ -756,13 +757,13 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                           x2={chartW - padR}
                           y2={y}
                           strokeWidth="1"
-                          className="stroke-slate-200 dark:stroke-slate-800"
+                          className="stroke-md-outline-variant/40"
                         />
                         <text
                           x={padL - 6}
                           y={y + 3.5}
                           textAnchor="end"
-                          className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                          className="fill-md-on-surface-variant text-[10px] font-mono tabular-nums"
                         >
                           {val}%
                         </text>
@@ -778,13 +779,13 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                     y2={cYSla(90)}
                     strokeWidth="1.25"
                     strokeDasharray="4 3"
-                    className="stroke-amber-500/80 dark:stroke-amber-400/70"
+                    className="stroke-md-warning"
                   />
                   <text
                     x={chartW - padR}
                     y={cYSla(90) - 4}
                     textAnchor="end"
-                    className="fill-amber-700 dark:fill-amber-400 text-[9px] font-mono tabular-nums"
+                    className="fill-md-warning text-[9px] font-mono tabular-nums"
                   >
                     90% target
                   </text>
@@ -796,7 +797,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                         strokeWidth="2.4"
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        className="stroke-[#0B2545] dark:stroke-sky-400"
+                        className="stroke-md-primary"
                         points={trendBuckets
                           .map((b, i) => `${cX(i)},${cYSla(b.slaCompliancePct)}`)
                           .join(' ')}
@@ -806,7 +807,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                           fill="none"
                           strokeWidth="1.5"
                           strokeDasharray="4 3"
-                          className="stroke-slate-400 dark:stroke-slate-500"
+                          className="stroke-md-outline"
                           points={trendBuckets
                             .map((_, i) => {
                               const prev = trendPrevBuckets[i];
@@ -856,10 +857,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                       r={isFocused || isHovered ? 4.5 : 3}
                       className={
                         pointWarn
-                          ? 'fill-[#B91C1C] dark:fill-red-400 stroke-white dark:stroke-[#0F1B2E] stroke-[1.5]'
+                          ? 'fill-md-error stroke-md-surface-lowest stroke-[1.5]'
                           : isFocused
-                            ? 'fill-sky-600 dark:fill-sky-300 stroke-white dark:stroke-[#0F1B2E] stroke-2'
-                            : 'fill-[#0B2545] dark:fill-sky-400'
+                            ? 'fill-md-primary stroke-md-surface-lowest stroke-2'
+                            : 'fill-md-primary'
                       }
                     />
                     {showLabel && (
@@ -869,8 +870,8 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                         textAnchor="middle"
                         className={`text-[10px] font-mono tabular-nums ${
                           isFocused
-                            ? 'fill-sky-700 dark:fill-sky-300 font-semibold'
-                            : 'fill-slate-500 dark:fill-slate-400'
+                            ? 'fill-md-primary font-semibold'
+                            : 'fill-md-on-surface-variant'
                         }`}
                       >
                         {granularity === 'week' ? b.key.slice(5) : b.label}
@@ -882,33 +883,33 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             </svg>
           )}
 
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="pt-3 border-t border-md-outline-variant/50 flex flex-wrap items-center justify-between gap-2 text-xs text-md-on-surface-variant">
             <div className="flex flex-wrap items-center gap-4">
               {trajectoryMode === 'volume' ? (
                 <>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-0.5 bg-[#0B2545] dark:bg-sky-400 inline-block" />
+                    <span className="w-3 h-0.5 bg-md-primary inline-block" />
                     Intake
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-3 h-0.5 bg-[#16A34A] dark:bg-emerald-500 inline-block" />
+                    <span className="w-3 h-0.5 bg-md-tertiary inline-block" />
                     Resolved
                   </span>
                 </>
               ) : (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-0.5 bg-[#0B2545] dark:bg-sky-400 inline-block" />
+                  <span className="w-3 h-0.5 bg-md-primary inline-block" />
                   SLA Compliance %
                 </span>
               )}
               {compareTrends && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 border-t border-dashed border-slate-400 inline-block" />
+                  <span className="w-3 border-t border-dashed border-md-outline inline-block" />
                   Prior Period
                 </span>
               )}
             </div>
-            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+            <span className="font-mono tabular-nums text-md-on-surface">
               {hoveredTrend
                 ? `${hoveredTrend.label} · ${hoveredTrend.createdCount} in / ${hoveredTrend.resolvedCount} out · ${hoveredTrend.slaCompliancePct}% SLA`
                 : 'Click any period point to focus'}
@@ -919,53 +920,53 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         {/* Right: Leadership Highlights & Risk Watch */}
         <section
           aria-label="Leadership Highlights and Risks"
-          className="xl:col-span-5 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 flex flex-col justify-between"
+          className="xl:col-span-5 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 flex flex-col justify-between"
         >
           <div>
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-md-outline-variant/50">
               <div>
-                <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+                <h3 className="text-sm font-display font-semibold text-md-on-surface">
                   Executive Risk &amp; Highlight Brief
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-md-on-surface-variant mt-0.5">
                   High-priority operational shifts requiring leadership awareness
                 </p>
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="text-xs font-mono tabular-nums text-md-outline">
                 {executiveHighlights.length} signals
               </span>
             </div>
 
             {executiveHighlights.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="py-10 text-center text-xs text-md-on-surface-variant">
                 Service levels and demand volume are operating within normal expectations.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-md-outline-variant/40">
                 {executiveHighlights.map((item) => (
                   <div key={item.id} className="py-3.5 first:pt-3 last:pb-1 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span
                         className={`font-semibold ${
                           item.severity === 'critical'
-                            ? 'text-[#B91C1C] dark:text-red-400'
+                            ? 'text-md-error'
                             : item.severity === 'warning'
-                              ? 'text-amber-700 dark:text-amber-400'
+                              ? 'text-md-warning'
                               : item.severity === 'positive'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-sky-700 dark:text-sky-400'
+                                ? 'text-md-tertiary'
+                                : 'text-md-primary'
                         }`}
                       >
                         {item.label}
                       </span>
-                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                      <span className="font-mono tabular-nums text-md-on-surface-variant">
                         {item.metricLabel}
                       </span>
                     </div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                    <div className="text-sm font-semibold text-md-on-surface leading-snug">
                       {item.title}
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs text-md-on-surface-variant leading-relaxed">
                       {item.detail}
                     </p>
                     <button
@@ -978,7 +979,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                           periodGranularity: drillGranularity,
                         })
                       }
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#0B2545] dark:text-sky-400 hover:underline pt-0.5 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-md-primary hover:underline pt-0.5 cursor-pointer"
                     >
                       Inspect tickets
                       <ArrowRight className="w-3 h-3" />
@@ -996,19 +997,19 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         {/* Left: Group Accountability Scorecard */}
         <section
           aria-label="Support Group Performance Scorecard"
-          className="xl:col-span-7 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+          className="xl:col-span-7 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-display font-semibold text-md-on-surface">
                 Support Group Scorecard
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-md-on-surface-variant mt-0.5">
                 SLA attainment, backlog pressure, and resolution speed by group
               </p>
             </div>
 
-            <div className="inline-flex items-center gap-0.5 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg">
+            <div className="inline-flex items-center gap-0.5 p-1 bg-md-surface-container rounded-full">
               {(
                 [
                   {id: 'sla_risk', label: 'SLA Risk'},
@@ -1020,10 +1021,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setScorecardSort(tab.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     scorecardSort === tab.id
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                      : 'text-md-on-surface-variant hover:text-md-on-surface'
                   }`}
                 >
                   {tab.label}
@@ -1033,14 +1034,14 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           </div>
 
           {groupScorecard.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800">
+            <div className="py-10 text-center text-xs text-md-on-surface-variant border-t border-md-outline-variant/50">
               No group records in the selected period.
             </div>
           ) : (
-            <div className="overflow-x-auto border-t border-slate-100 dark:border-slate-800">
+            <div className="overflow-x-auto border-t border-md-outline-variant/50">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                  <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
                     <th className="py-2.5 pr-3 font-medium">Group</th>
                     <th className="py-2.5 px-2.5 text-right font-medium whitespace-nowrap">
                       Intake
@@ -1056,7 +1057,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                <tbody className="divide-y divide-md-outline-variant/40">
                   {groupScorecard.map((row) => {
                     const slaStatusText =
                       row.slaPct >= 90
@@ -1066,10 +1067,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                           : 'At Risk';
                     const slaStatusClass =
                       row.slaPct >= 90
-                        ? 'text-emerald-700 dark:text-emerald-400'
+                        ? 'text-md-tertiary'
                         : row.slaPct >= 80
-                          ? 'text-amber-700 dark:text-amber-400'
-                          : 'text-[#B91C1C] dark:text-red-400';
+                          ? 'text-md-warning'
+                          : 'text-md-error';
 
                     return (
                       <tr
@@ -1081,34 +1082,34 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                             periodGranularity: drillGranularity,
                           })
                         }
-                        className="hover:bg-slate-50/90 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
+                        className="hover:bg-md-surface-low transition-colors cursor-pointer group"
                       >
-                        <td className="py-2.5 pr-3 font-medium text-slate-900 dark:text-slate-100 group-hover:text-sky-700 dark:group-hover:text-sky-300">
+                        <td className="py-2.5 pr-3 font-medium text-md-on-surface group-hover:text-md-primary">
                           {row.group}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-800 dark:text-slate-200">
+                        <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap text-md-on-surface">
                           {row.total}
                           {row.volPct !== null && (
                             <span
                               className={`ml-1.5 text-[11px] ${
                                 row.volPct > 0
-                                  ? 'text-slate-500 dark:text-slate-400'
-                                  : 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-md-on-surface-variant'
+                                  : 'text-md-tertiary'
                               }`}
                             >
                               {row.volPct >= 0 ? `+${row.volPct}%` : `${row.volPct}%`}
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                        <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap text-md-on-surface-variant">
                           {row.openCount}
                           {row.aging48h > 0 && (
-                            <span className="ml-1 text-[11px] text-amber-700 dark:text-amber-400">
+                            <span className="ml-1 text-[11px] text-md-warning">
                               ({row.aging48h})
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap text-slate-700 dark:text-slate-300">
+                        <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap text-md-on-surface-variant">
                           {row.medianResHours !== null ? formatHours(row.medianResHours) : '—'}
                         </td>
                         <td
@@ -1127,7 +1128,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             </div>
           )}
 
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+          <div className="pt-2 border-t border-md-outline-variant/50 text-xs text-md-on-surface-variant flex items-center justify-between gap-2">
             <span>{groupScorecard.length} active groups</span>
             <span>Click any group row to inspect tickets</span>
           </div>
@@ -1136,18 +1137,18 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         {/* Right: Demand & Backlog Composition */}
         <section
           aria-label="Demand and Backlog Composition"
-          className="xl:col-span-5 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+          className="xl:col-span-5 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-display font-semibold text-md-on-surface">
                 Demand &amp; Backlog Mix
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-md-on-surface-variant mt-0.5">
                 Where ticket volume and SLA exposure concentrate
               </p>
             </div>
-            <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 rounded-lg">
+            <div className="inline-flex items-center gap-0.5 p-0.5 bg-md-surface-container rounded-full">
               {(
                 [
                   {id: 'category', label: 'Category'},
@@ -1159,10 +1160,10 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setMixMode(tab.id)}
-                  className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     mixMode === tab.id
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                      : 'text-md-on-surface-variant hover:text-md-on-surface'
                   }`}
                 >
                   {tab.label}
@@ -1172,11 +1173,11 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           </div>
 
           {mixRows.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800">
+            <div className="py-10 text-center text-xs text-md-on-surface-variant border-t border-md-outline-variant/50">
               No records in scope.
             </div>
           ) : (
-            <div className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="space-y-3.5 pt-2 border-t border-md-outline-variant/50">
               {mixRows.map((row) => (
                 <button
                   key={row.label}
@@ -1192,16 +1193,16 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                   className="w-full text-left group cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                    <span className="font-medium text-slate-800 dark:text-slate-200 group-hover:text-sky-700 dark:group-hover:text-sky-300 truncate">
+                    <span className="font-medium text-md-on-surface group-hover:text-md-primary truncate">
                       {row.label}
                     </span>
-                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
-                      <strong className="text-slate-900 dark:text-slate-100">{row.count}</strong>{' '}
+                    <span className="font-mono tabular-nums text-md-on-surface-variant shrink-0">
+                      <strong className="text-md-on-surface">{row.count}</strong>{' '}
                       <span
                         className={
                           row.slaWarn
-                            ? 'text-[#B91C1C] dark:text-red-400'
-                            : 'text-slate-400 dark:text-slate-500'
+                            ? 'text-md-error'
+                            : 'text-md-on-surface-variant'
                         }
                       >
                         ({row.detail})
@@ -1220,7 +1221,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                       width={100}
                       height={6}
                       rx={3}
-                      className="fill-slate-100 dark:fill-slate-800"
+                      className="fill-md-surface-container"
                     />
                     <rect
                       x={0}
@@ -1230,8 +1231,8 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                       rx={3}
                       className={
                         row.slaWarn
-                          ? 'fill-[#B91C1C] dark:fill-red-500 group-hover:fill-red-700 dark:group-hover:fill-red-400 transition-colors'
-                          : 'fill-[#0B2545] dark:fill-sky-500 group-hover:fill-sky-700 dark:group-hover:fill-sky-400 transition-colors'
+                          ? 'fill-md-error transition-opacity group-hover:opacity-85'
+                          : 'fill-md-primary transition-opacity group-hover:opacity-85'
                       }
                     />
                   </svg>

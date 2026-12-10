@@ -26,7 +26,7 @@ export const PercentChangeIndicator: React.FC<PercentChangeIndicatorProps> = ({
     return (
       <span
         title={title}
-        className={`inline-flex items-center gap-1 font-mono tabular-nums text-slate-500 dark:text-slate-400 ${className}`}
+        className={`inline-flex items-center gap-1 font-mono tabular-nums text-md-on-surface-variant ${className}`}
       >
         {fallbackText}
       </span>
@@ -35,19 +35,19 @@ export const PercentChangeIndicator: React.FC<PercentChangeIndicatorProps> = ({
 
   const clean = Object.is(pct, -0) || Math.abs(pct) < 0.05 ? 0 : pct;
 
-  let toneClass = 'text-slate-500 dark:text-slate-400';
+  let toneClass = 'text-md-on-surface-variant';
   if (clean > 0) {
     toneClass =
       sentiment === 'higher_better'
-        ? 'text-emerald-700 dark:text-emerald-400'
+        ? 'text-md-tertiary'
         : sentiment === 'lower_better'
-          ? 'text-[#B91C1C] dark:text-red-400'
-          : 'text-amber-700 dark:text-amber-400';
+          ? 'text-md-error'
+          : 'text-md-warning';
   } else if (clean < 0) {
     toneClass =
       sentiment === 'higher_better'
-        ? 'text-[#B91C1C] dark:text-red-400'
-        : 'text-emerald-700 dark:text-emerald-400';
+        ? 'text-md-error'
+        : 'text-md-tertiary';
   }
 
   const Icon = clean > 0 ? ArrowUpRight : clean < 0 ? ArrowDownRight : Minus;

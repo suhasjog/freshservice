@@ -42,24 +42,24 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
   return (
     <section
       aria-label="Period Navigation and Trend Comparison"
-      className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4"
+      className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4"
     >
       {/* Left: Cadence Switcher + Active Period Context */}
       <div className="flex flex-wrap items-center gap-3.5">
         <div
           role="group"
           aria-label="Dashboard time cadence"
-          className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg border border-slate-200/70 dark:border-slate-700/70"
+          className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full border border-md-outline-variant/50"
         >
           {(['week', 'month', 'quarter'] as Granularity[]).map((g) => (
             <button
               key={g}
               type="button"
               onClick={() => onChangeGranularity(g)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 granularity === g
-                  ? 'bg-[#0B2545] dark:bg-sky-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-md-primary text-md-on-primary shadow-xs'
+                  : 'text-md-on-surface-variant hover:text-md-on-surface'
               }`}
             >
               {g === 'week' ? 'Weekly' : g === 'month' ? 'Monthly' : 'Quarterly'}
@@ -67,25 +67,25 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-          <Calendar className="w-3.5 h-3.5 text-[#0B2545] dark:text-sky-400 shrink-0" />
+        <div className="flex items-center gap-2 text-xs text-md-on-surface-variant">
+          <Calendar className="w-3.5 h-3.5 text-md-primary shrink-0" />
           {scopeMode === 'all' ? (
-            <span className="font-medium text-slate-900 dark:text-slate-100">
+            <span className="font-medium text-md-on-surface">
               All History ({buckets.length}{' '}
               {granularity === 'week' ? 'weeks' : granularity === 'month' ? 'months' : 'quarters'})
             </span>
           ) : activeBucket ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-md-on-surface">
                 {activeBucket.key === defaultCurrentKey
                   ? `Current ${granularityNoun}: ${activeBucket.label}`
                   : activeBucket.label}
               </span>
-              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-mono tabular-nums text-md-on-surface-variant">
                 ({activeBucket.startDate} – {activeBucket.endDate})
               </span>
               {compareTrends && previousBucket && (
-                <span className="text-sky-800 dark:text-sky-300 font-medium">
+                <span className="text-md-primary font-medium">
                   · {comparisonName} vs {previousBucket.label}
                 </span>
               )}
@@ -99,7 +99,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
       {/* Right: Prev / Jump / Next / Current / Scope / Compare Trends */}
       <div className="flex flex-wrap items-center gap-2.5">
         {buckets.length > 0 && (
-          <div className="inline-flex items-center gap-1">
+          <div className="inline-flex items-center gap-1.5">
             <button
               type="button"
               disabled={!canGoPrev}
@@ -111,7 +111,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
               }}
               aria-label={`Previous ${granularity}`}
               title={`Previous ${granularity}`}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-container disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Prev</span>
@@ -124,7 +124,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
                 if (scopeMode === 'all') onChangeScopeMode('period');
                 onSelectPeriodKey(e.target.value);
               }}
-              className="text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+              className="text-xs font-medium bg-md-surface-low border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface focus-visible:outline-2 focus-visible:outline-md-primary"
             >
               {buckets.map((b) => (
                 <option key={b.key} value={b.key}>
@@ -145,7 +145,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
               }}
               aria-label={`Next ${granularity}`}
               title={`Next ${granularity}`}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-container disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -159,7 +159,7 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
                   onSelectPeriodKey(defaultCurrentKey);
                 }}
                 title={`Jump to Current ${granularityNoun}`}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full bg-md-primary-container text-md-on-primary-container hover:brightness-95 dark:hover:brightness-110 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Current</span>
@@ -171,15 +171,15 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
         <div
           role="group"
           aria-label="KPI aggregation scope"
-          className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 rounded-lg border border-slate-200/70 dark:border-slate-700/70"
+          className="inline-flex items-center gap-0.5 p-0.5 bg-md-surface-container rounded-full border border-md-outline-variant/50"
         >
           <button
             type="button"
             onClick={() => onChangeScopeMode('period')}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               scopeMode === 'period'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-md-surface-lowest text-md-on-surface shadow-xs'
+                : 'text-md-on-surface-variant hover:text-md-on-surface'
             }`}
           >
             This {granularityNoun}
@@ -187,10 +187,10 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
           <button
             type="button"
             onClick={() => onChangeScopeMode('all')}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               scopeMode === 'all'
-                ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-md-surface-lowest text-md-on-surface shadow-xs'
+                : 'text-md-on-surface-variant hover:text-md-on-surface'
             }`}
           >
             All History
@@ -202,14 +202,14 @@ export const PeriodNavigatorBar: React.FC<PeriodNavigatorBarProps> = ({
           aria-pressed={compareTrends}
           onClick={onToggleCompareTrends}
           title={`Toggle ${comparisonName} comparison against the previous ${granularity}`}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             compareTrends
-              ? 'bg-[#0B2545] dark:bg-sky-600 text-white border-[#0B2545] dark:border-sky-500 hover:bg-[#13315C] dark:hover:bg-sky-500'
-              : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+              ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent hover:brightness-95 dark:hover:brightness-110'
+              : 'bg-md-surface-lowest text-md-on-surface-variant border-md-outline-variant hover:bg-md-surface-container'
           }`}
         >
           <GitCompareArrows
-            className={`w-3.5 h-3.5 ${compareTrends ? 'text-amber-300' : 'text-slate-400'}`}
+            className={`w-3.5 h-3.5 ${compareTrends ? 'text-md-primary' : 'text-md-on-surface-variant'}`}
           />
           <span>Period-over-Period</span>
         </button>

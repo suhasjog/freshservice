@@ -130,29 +130,29 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label={`Global filter by ${label.toLowerCase()}`}
-        className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-lg px-2.5 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-sky-600 ${
+        className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-full px-3 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-md-primary ${
           isFiltered
-            ? 'bg-sky-50 dark:bg-sky-950/60 border-sky-300 dark:border-sky-700 text-sky-900 dark:text-sky-200 hover:bg-sky-100/70 dark:hover:bg-sky-900/60'
-            : 'bg-slate-50 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+            ? 'bg-md-secondary-container border-transparent text-md-on-secondary-container hover:brightness-95 dark:hover:brightness-110'
+            : 'bg-md-surface-lowest border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
         }`}
       >
-        {isFiltered && <Filter className="w-3 h-3 text-sky-700 dark:text-sky-400 shrink-0" />}
+        {isFiltered && <Filter className="w-3 h-3 text-md-primary shrink-0" />}
         <span className="max-w-[160px] truncate">{buttonText}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 shrink-0 transition-transform ${
             isOpen ? 'rotate-180' : ''
-          } ${isFiltered ? 'text-sky-700 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400'}`}
+          } ${isFiltered ? 'text-md-on-secondary-container' : 'text-md-on-surface-variant'}`}
         />
       </button>
 
       {isOpen && (
         <div
-          className={`absolute top-full mt-1.5 z-40 w-72 bg-white dark:bg-[#0F1B2E] border border-slate-300 dark:border-slate-700 rounded-xl shadow-lg p-3 text-left ${
+          className={`absolute top-full mt-2 z-40 w-72 bg-md-surface-lowest dark:bg-md-surface-high border border-md-outline-variant rounded-2xl shadow-lg p-3.5 text-left ${
             alignRight ? 'right-0' : 'left-0'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-md-outline-variant/60">
+            <span className="text-xs font-semibold text-md-on-surface">
               Filter by {label}
             </span>
             <div className="flex items-center gap-2">
@@ -163,7 +163,7 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
                     onChange(null);
                     setSearch('');
                   }}
-                  className="text-[11px] font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
+                  className="text-[11px] font-medium text-md-primary hover:underline cursor-pointer"
                 >
                   Clear filter
                 </button>
@@ -172,73 +172,73 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label={`Close ${label} filter`}
-                className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded cursor-pointer"
+                className="p-1 text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container rounded-full cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          <div className="pt-2 space-y-2">
+          <div className="pt-2.5 space-y-2">
             <div className="relative">
-              <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-md-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search ${pluralLabel.toLowerCase()}...`}
                 aria-label={`Search ${label} options`}
-                className="w-full pl-7 pr-7 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+                className="w-full pl-8 pr-8 py-1.5 text-xs bg-md-surface-low border border-md-outline-variant rounded-xl text-md-on-surface placeholder:text-md-on-surface-variant/70 focus-visible:outline-2 focus-visible:outline-md-primary"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-md-on-surface-variant hover:text-md-on-surface cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
               )}
             </div>
 
-            <label className="flex items-center justify-between gap-2 px-1.5 py-1 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded">
+            <label className="flex items-center justify-between gap-2 px-2 py-1.5 text-xs font-medium text-md-on-surface cursor-pointer hover:bg-md-surface-container rounded-lg">
               <span className="flex items-center gap-2">
                 <input
                   ref={selectAllRef}
                   type="checkbox"
                   checked={allVisibleSelected}
                   onChange={handleToggleAllVisible}
-                  className="accent-sky-700 dark:accent-sky-500 rounded cursor-pointer"
+                  className="accent-md-primary rounded cursor-pointer"
                 />
                 <span>(Select All{search ? ' Search Results' : ''})</span>
               </span>
-              <span className="font-mono tabular-nums text-[11px] text-slate-400">
+              <span className="font-mono tabular-nums text-[11px] text-md-on-surface-variant">
                 {selectedSet.size}/{options.length}
               </span>
             </label>
 
-            <div className="max-h-52 overflow-y-auto divide-y divide-slate-50 dark:divide-slate-800/80 border border-slate-100 dark:border-slate-800 rounded-md p-1">
+            <div className="max-h-52 overflow-y-auto divide-y divide-md-outline-variant/40 border border-md-outline-variant/60 rounded-xl p-1 bg-md-surface-low/50">
               {visibleOptions.length > 0 ? (
                 visibleOptions.map((opt) => {
                   const isChecked = selectedSet.has(opt.value);
                   return (
                     <div
                       key={opt.value}
-                      className="group flex items-center justify-between gap-2 px-1.5 py-1 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded"
+                      className="group flex items-center justify-between gap-2 px-2 py-1.5 text-xs text-md-on-surface hover:bg-md-surface-container rounded-lg"
                     >
                       <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => handleToggleValue(opt.value)}
-                          className="accent-sky-700 dark:accent-sky-500 rounded shrink-0 cursor-pointer"
+                          className="accent-md-primary rounded shrink-0 cursor-pointer"
                         />
                         <span
                           className={`truncate ${
                             opt.count === 0
-                              ? 'text-slate-400 dark:text-slate-500'
-                              : 'text-slate-800 dark:text-slate-200'
+                              ? 'text-md-on-surface-variant/60'
+                              : 'text-md-on-surface'
                           }`}
                           title={opt.value}
                         >
@@ -249,11 +249,11 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
                         <button
                           type="button"
                           onClick={() => handleSelectOnly(opt.value)}
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-[10px] font-medium text-sky-700 dark:text-sky-400 hover:underline px-1 cursor-pointer transition-opacity"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-[10px] font-medium text-md-primary hover:underline px-1 cursor-pointer transition-opacity"
                         >
                           Only
                         </button>
-                        <span className="font-mono tabular-nums text-[11px] text-slate-400 dark:text-slate-500 min-w-[20px] text-right">
+                        <span className="font-mono tabular-nums text-[11px] text-md-on-surface-variant min-w-[20px] text-right">
                           {opt.count}
                         </span>
                       </div>
@@ -261,17 +261,17 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
                   );
                 })
               ) : (
-                <div className="py-4 text-center text-xs text-slate-400">No matching options</div>
+                <div className="py-4 text-center text-xs text-md-on-surface-variant">No matching options</div>
               )}
             </div>
           </div>
 
-          <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="mt-3 pt-2.5 border-t border-md-outline-variant/60 flex items-center justify-between gap-2 text-[11px] text-md-on-surface-variant">
             <span>Updates metrics live</span>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="px-3 py-1 text-xs font-medium bg-slate-900 dark:bg-sky-600 text-white hover:bg-slate-800 dark:hover:bg-sky-500 rounded-md cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-medium bg-md-primary text-md-on-primary hover:brightness-110 rounded-full cursor-pointer transition-all"
             >
               Done
             </button>

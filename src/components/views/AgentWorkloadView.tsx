@@ -8,6 +8,7 @@ import {
   slicePeriodWindow,
 } from '../../utils/analytics';
 import {buildFreshserviceTicketUrl} from '../../utils/freshserviceUrl';
+import {isTicketActiveStatus} from '../../utils/ticketStatus';
 import {AgentWorkloadHeatmap} from '../charts/AgentWorkloadHeatmap';
 import {ResourceCapacityUtilizationChart} from '../charts/ResourceCapacityUtilizationChart';
 import {PeriodWindowControl} from '../ui/PeriodWindowControl';
@@ -106,59 +107,57 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
     <div className="space-y-6">
       {/* Top Workload Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Roster</div>
-          <div className="mt-2 text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5">
+          <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">Active Roster</div>
+          <div className="mt-2 text-xl sm:text-2xl xl:text-3xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
             {workload.agents.length} agents
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-2 text-xs text-md-on-surface-variant">
             Target baseline: {workload.agents[0]?.weeklyCapacityTarget ?? weeklyTarget} tickets / wk
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-md-on-surface-variant">
             <span>Selected Week Volume</span>
             {weekTicketsDiff !== null && prevWeekObj && (
               <span
-                className={`font-mono tabular-nums ${
-                  weekTicketsDiff > 0
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
+                className={`font-mono tabular-nums text-xs ${
+                  weekTicketsDiff > 0 ? 'text-md-warning' : 'text-md-tertiary'
                 }`}
               >
                 {weekTicketsDiff >= 0 ? `+${weekTicketsDiff}` : weekTicketsDiff} vs {prevWeekObj.key.slice(5)}
               </span>
             )}
           </div>
-          <div className="mt-2 text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+          <div className="mt-2 text-xl sm:text-2xl xl:text-3xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
             {totalWeekTickets} tickets
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-2 text-xs text-md-on-surface-variant">
             {activeWeekObj
               ? `${activeWeekObj.key === defaultCurrentWeekKey ? 'Current · ' : ''}${activeWeekObj.label} (${activeWeekObj.startDate})`
               : 'No week selected'}
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Workload Balance Score</div>
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5">
+          <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">Workload Balance Score</div>
           <div
-            className={`mt-2 text-2xl font-display font-semibold font-mono tabular-nums ${
+            className={`mt-2 text-xl sm:text-2xl xl:text-3xl font-display font-semibold font-mono tabular-nums ${
               workload.balanceScorePct >= 75
-                ? 'text-emerald-700 dark:text-emerald-400'
+                ? 'text-md-tertiary'
                 : workload.balanceScorePct >= 55
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-red-700 dark:text-red-400'
+                  ? 'text-md-warning'
+                  : 'text-md-error'
             }`}
           >
             {workload.balanceScorePct}%
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">100% = equal distribution across agents</div>
+          <div className="mt-2 text-xs text-md-on-surface-variant">100% = equal distribution across agents</div>
         </div>
 
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Weekly Capacity Baseline</div>
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5">
+          <div className="text-xs font-medium text-md-on-surface-variant">Weekly Capacity Baseline</div>
           <div className="mt-2 flex items-center gap-3">
             <input
               type="range"
@@ -167,27 +166,27 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
               value={weeklyTarget}
               onChange={(e) => setWeeklyTarget(Number(e.target.value))}
               aria-label="Weekly ticket capacity target per agent"
-              className="w-full accent-sky-700 dark:accent-sky-500 cursor-pointer"
+              className="w-full accent-md-primary cursor-pointer"
             />
-            <span className="text-sm font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+            <span className="text-sm font-mono tabular-nums font-semibold text-md-on-surface whitespace-nowrap">
               {workload.agents[0]?.weeklyCapacityTarget ?? weeklyTarget}/wk
             </span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">Adjust minimum per-agent weekly capacity</div>
+          <div className="mt-2 text-xs text-md-on-surface-variant">Adjust minimum per-agent weekly capacity</div>
         </div>
       </div>
 
       {/* Rebalancing Advisory */}
-      <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-semibold text-sky-800 dark:text-sky-400 mr-2">Allocation Insight:</span>
-          <span className="text-sm text-slate-700 dark:text-slate-200">{workload.rebalanceNote}</span>
+          <span className="text-xs font-semibold text-md-primary mr-2">Allocation Insight:</span>
+          <span className="text-sm text-md-on-surface">{workload.rebalanceNote}</span>
         </div>
         {activeAgent && (
           <button
             type="button"
             onClick={() => onJumpToExplorerAgent(activeAgent)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-md-primary hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
             View all {activeAgent} tickets
             <ArrowRight className="w-3.5 h-3.5" />
@@ -211,13 +210,13 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
       />
 
       {/* Weekly Agent Heatmap Matrix */}
-      <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+      <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div>
-            <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base sm:text-lg font-display font-semibold text-md-on-surface">
               Weekly Work Distribution Matrix
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-md-on-surface-variant mt-0.5">
               Showing {weekWindow.visible.length} of {workload.weekHeaders.length} ISO weeks
               {weekWindow.visible.length > 0
                 ? ` (${weekWindow.visible[0].key} – ${weekWindow.visible[weekWindow.visible.length - 1].key})`
@@ -246,7 +245,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                   selectWeekAndEnsureVisible(workload.weekHeaders[activeWeekIdx - 1].key)
                 }
                 aria-label="Previous week"
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                className="p-1.5 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-low disabled:opacity-40 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -254,7 +253,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                 value={activeWeekKey}
                 onChange={(e) => selectWeekAndEnsureVisible(e.target.value)}
                 aria-label="Select week"
-                className="text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-slate-800 dark:text-slate-100"
+                className="text-xs font-medium bg-md-surface-low border border-md-outline-variant rounded-xl px-3 py-1.5 text-md-on-surface"
               >
                 {workload.weekHeaders.map((w) => (
                   <option key={w.key} value={w.key}>
@@ -271,7 +270,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                   selectWeekAndEnsureVisible(workload.weekHeaders[activeWeekIdx + 1].key)
                 }
                 aria-label="Next week"
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                className="p-1.5 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-low disabled:opacity-40 cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -279,7 +278,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                 <button
                   type="button"
                   onClick={() => selectWeekAndEnsureVisible(defaultCurrentWeekKey)}
-                  className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/60 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-medium rounded-full bg-md-primary-container text-md-on-primary-container hover:brightness-95 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Current
                 </button>
@@ -300,27 +299,27 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
 
       {/* Selected Week Stacked Distribution + Agent-Week Ticket Drilldown */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <div className="xl:col-span-7 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+        <div className="xl:col-span-7 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
-              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-display font-semibold text-md-on-surface">
                 {activeWeekObj?.label || activeWeekKey} Agent Breakdown
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-md-on-surface-variant mt-0.5">
                 Resolved within SLA vs Breached vs Active Backlog (click row to inspect tickets)
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-4 text-xs text-md-on-surface-variant">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 bg-emerald-600 rounded-xs inline-block" />
+                <span className="w-2.5 h-2.5 bg-md-tertiary rounded-full inline-block" />
                 In SLA
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 bg-red-600 rounded-xs inline-block" />
+                <span className="w-2.5 h-2.5 bg-md-error rounded-full inline-block" />
                 Breached
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 bg-amber-500 rounded-xs inline-block" />
+                <span className="w-2.5 h-2.5 bg-md-warning rounded-full inline-block" />
                 Open
               </span>
             </div>
@@ -329,7 +328,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
                   <th className="py-2 font-medium">Agent</th>
                   <th className="py-2 font-medium w-44">Weekly Mix</th>
                   <th className="py-2 text-right font-medium">Assigned</th>
@@ -338,7 +337,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                   <th className="py-2 text-right font-medium">Capacity</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-md-outline-variant/40">
                 {weekRows.map(({profile, cell}) => {
                   const total = cell?.totalAssigned ?? 0;
                   const inSla = cell?.resolvedInSla ?? 0;
@@ -356,53 +355,53 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                       onClick={() => setSelectedAgent(profile.agent)}
                       className={`cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-sky-50/70 dark:bg-sky-950/50'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                          ? 'bg-md-primary-container/35'
+                          : 'hover:bg-md-surface-low'
                       }`}
                     >
                       <td className="py-2.5 pr-3">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">{profile.agent}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{profile.group}</div>
+                        <div className="font-medium text-md-on-surface">{profile.agent}</div>
+                        <div className="text-[11px] text-md-on-surface-variant">{profile.group}</div>
                       </td>
                       <td className="py-2.5 pr-3">
-                        <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden flex">
+                        <div className="w-full h-3 bg-md-surface-container rounded-full overflow-hidden flex">
                           {total > 0 && (
                             <>
                               <div
                                 style={{width: `${(inSla / maxScale) * 100}%`}}
-                                className="h-full bg-emerald-600"
+                                className="h-full bg-md-tertiary"
                                 title={`In SLA: ${inSla}`}
                               />
                               <div
                                 style={{width: `${(breached / maxScale) * 100}%`}}
-                                className="h-full bg-red-600"
+                                className="h-full bg-md-error"
                                 title={`Breached: ${breached}`}
                               />
                               <div
                                 style={{width: `${(open / maxScale) * 100}%`}}
-                                className="h-full bg-amber-500"
+                                className="h-full bg-md-warning"
                                 title={`Open: ${open}`}
                               />
                             </>
                           )}
                         </div>
                       </td>
-                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold text-md-on-surface">
                         {total}
                       </td>
-                      <td className="py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                      <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface-variant">
                         {cell?.weightedEffort.toFixed(1) ?? '0.0'}
                       </td>
-                      <td className="py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface">
                         {total > 0 ? formatHours(cell?.medianResolutionHours ?? 0) : '—'}
                       </td>
                       <td
                         className={`py-2.5 text-right font-mono tabular-nums font-medium ${
                           (cell?.utilizationPct ?? 0) >= 120
-                            ? 'text-red-700 dark:text-red-400'
+                            ? 'text-md-error'
                             : (cell?.utilizationPct ?? 0) >= 95
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-slate-700 dark:text-slate-300'
+                              ? 'text-md-warning'
+                              : 'text-md-on-surface'
                         }`}
                       >
                         {cell?.utilizationPct ?? 0}%
@@ -416,23 +415,23 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
         </div>
 
         {/* Selected Agent-Week Ticket Drilldown */}
-        <div className="xl:col-span-5 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 flex flex-col">
-          <div className="pb-3 border-b border-slate-200 dark:border-slate-800">
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="xl:col-span-5 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 flex flex-col">
+          <div className="pb-3 border-b border-md-outline-variant/60">
+            <div className="text-xs text-md-on-surface-variant">
               {activeWeekObj?.label} · {selectedAgentProfile?.group}
             </div>
-            <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+            <h3 className="text-sm font-display font-semibold text-md-on-surface mt-0.5">
               {activeAgent} — {selectedAgentCell?.totalAssigned ?? 0} Assigned Tickets
             </h3>
             {selectedAgentCell && selectedAgentCell.totalAssigned > 0 && (
-              <div className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+              <div className="mt-1.5 text-xs text-md-on-surface-variant font-mono tabular-nums">
                 {selectedAgentCell.resolvedInSla} in SLA · {selectedAgentCell.resolvedBreached} breached ·{' '}
                 {selectedAgentCell.stillOpen} open
               </div>
             )}
           </div>
 
-          <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800/80 max-h-80 overflow-y-auto">
+          <div className="mt-3 divide-y divide-md-outline-variant/40 max-h-80 overflow-y-auto">
             {selectedAgentCell && selectedAgentCell.tickets.length > 0 ? (
               selectedAgentCell.tickets.map((t) => {
                 const ticketUrl = buildFreshserviceTicketUrl(t.id, freshserviceDomain);
@@ -440,7 +439,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                 <div
                   key={t.id}
                   onClick={() => onInspectTicket(t)}
-                  className="py-2.5 px-2 -mx-2 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                  className="py-2.5 px-2 -mx-2 rounded-xl hover:bg-md-surface-low transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     {ticketUrl ? (
@@ -451,23 +450,23 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                         onClick={(e) => e.stopPropagation()}
                         title={`Open ticket #${t.id} in Freshservice`}
                         aria-label={`Open Freshservice ticket #${t.id} in new tab`}
-                        className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 hover:underline"
+                        className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-md-primary hover:underline"
                       >
                         <span>#{t.id}</span>
                         <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
                       </a>
                     ) : (
-                      <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="font-mono tabular-nums text-md-on-surface-variant">
                         #{t.id}
                       </span>
                     )}
                     <span
                       className={`font-medium ${
                         t.slaBreached
-                          ? 'text-red-700 dark:text-red-400'
-                          : t.status === 'Open' || t.status === 'Pending'
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-emerald-700 dark:text-emerald-400'
+                          ? 'text-md-error'
+                          : isTicketActiveStatus(t.status)
+                            ? 'text-md-warning'
+                            : 'text-md-tertiary'
                       }`}
                     >
                       {t.slaBreached ? 'SLA Breached' : t.status}
@@ -479,11 +478,11 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                       e.stopPropagation();
                       onInspectTicket(t);
                     }}
-                    className="w-full text-left text-sm font-medium text-slate-900 dark:text-slate-100 truncate mt-0.5 cursor-pointer hover:text-sky-700 dark:hover:text-sky-300"
+                    className="w-full text-left text-sm font-medium text-md-on-surface truncate mt-0.5 cursor-pointer hover:text-md-primary"
                   >
                     {t.subject}
                   </button>
-                  <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2 font-mono tabular-nums">
+                  <div className="mt-1 text-xs text-md-on-surface-variant flex items-center gap-2 font-mono tabular-nums">
                     <span className="font-sans">{t.priority}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-sans">{t.category}</span>
@@ -496,7 +495,7 @@ export const AgentWorkloadView: React.FC<AgentWorkloadViewProps> = ({
                 );
               })
             ) : (
-              <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="py-10 text-center text-xs text-md-on-surface-variant">
                 No tickets assigned to {activeAgent} during {activeWeekObj?.label || activeWeekKey}.
               </div>
             )}

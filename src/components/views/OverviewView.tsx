@@ -292,12 +292,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Actionable Operational Insights Strip */}
       {insights.length > 0 && (
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-4 mb-3">
-            <h2 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base sm:text-lg font-display font-semibold text-md-on-surface">
               Actionable Service Desk Findings
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs sm:text-sm text-md-on-surface-variant">
               Derived automatically from active Freshservice ticket data
             </span>
           </div>
@@ -305,17 +305,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {insights.map((ins) => (
               <div
                 key={ins.id}
-                className="flex flex-col justify-between p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80"
+                className="flex flex-col justify-between p-4 rounded-2xl bg-md-surface-low border border-md-outline-variant/50"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
                     <span
                       className={`font-medium ${
                         ins.severity === 'critical'
-                          ? 'text-red-700 dark:text-red-400'
+                          ? 'text-md-error'
                           : ins.severity === 'warning'
-                            ? 'text-amber-700 dark:text-amber-400'
-                            : 'text-emerald-700 dark:text-emerald-400'
+                            ? 'text-md-warning'
+                            : 'text-md-tertiary'
                       }`}
                     >
                       {ins.severity === 'critical'
@@ -324,21 +324,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           ? 'Watchlist'
                           : 'Positive Shift'}
                     </span>
-                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <span className="font-mono tabular-nums text-md-on-surface-variant">
                       {ins.metricLabel}
                     </span>
                   </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  <h3 className="text-sm font-semibold text-md-on-surface leading-snug">
                     {ins.title}
                   </h3>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="mt-1 text-xs text-md-on-surface-variant leading-relaxed">
                     {ins.detail}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onDrillToExplorer(ins.filterPatch)}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 transition-colors cursor-pointer self-start"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-md-primary hover:underline transition-colors cursor-pointer self-start"
                 >
                   Inspect matching tickets
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -364,14 +364,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Multi-Granularity Volume & SLA Chart */}
       <div
         ref={chartSectionRef}
-        className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6"
+        className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div>
-            <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base sm:text-lg font-display font-semibold text-md-on-surface">
               Ticket Volume &amp; SLA Trend
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs sm:text-sm text-md-on-surface-variant mt-0.5">
               Compare intake vs resolution throughput across {granularity} intervals
               {comparePreviousPeriod
                 ? ` · Dashed lines overlay previous ${granularity} baseline`
@@ -385,17 +385,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               aria-pressed={comparePreviousPeriod}
               onClick={() => setComparePreviousPeriod((prev) => !prev)}
               title="Overlay dashed lines from the previous period to identify performance shifts"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 comparePreviousPeriod
-                  ? 'bg-[#0B2545] dark:bg-sky-600 text-white border-[#0B2545] dark:border-sky-500 hover:bg-[#13315C] dark:hover:bg-sky-500'
-                  : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                  ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                  : 'bg-md-surface-lowest text-md-on-surface-variant border-md-outline-variant hover:bg-md-surface-low'
               }`}
             >
               <GitCompareArrows
                 className={`w-3.5 h-3.5 ${
                   comparePreviousPeriod
-                    ? 'text-amber-300'
-                    : 'text-slate-400 dark:text-slate-400'
+                    ? 'text-md-primary'
+                    : 'text-md-on-surface-variant'
                 }`}
               />
               <span>Compare to Previous Period</span>
@@ -405,17 +405,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               type="button"
               onClick={onOpenSettings}
               title="Configure Anomaly Detection in Settings"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 anomalyDetectionEnabled
-                  ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-900 dark:text-sky-200 border-sky-200 dark:border-sky-800 hover:bg-sky-100/70 dark:hover:bg-sky-900/60'
-                  : 'bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
+                  ? 'bg-md-primary-container/70 text-md-on-primary-container border-md-primary/25 hover:bg-md-primary-container'
+                  : 'bg-md-surface-lowest text-md-on-surface-variant border-md-outline-variant hover:bg-md-surface-low'
               }`}
             >
               <Activity
                 className={`w-3.5 h-3.5 ${
                   anomalyDetectionEnabled
-                    ? 'text-sky-700 dark:text-sky-400'
-                    : 'text-slate-400'
+                    ? 'text-md-primary'
+                    : 'text-md-on-surface-variant'
                 }`}
               />
               <span>
@@ -435,16 +435,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onChangeWindowOffset={setWindowOffset}
             />
 
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg">
+            <div className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full">
               {(['week', 'month', 'quarter'] as Granularity[]).map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => onChangeGranularity(g)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     granularity === g
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                      : 'text-md-on-surface-variant hover:text-md-on-surface'
                   }`}
                 >
                   {g === 'week' ? 'Weekly' : g === 'month' ? 'Monthly' : 'Quarterly'}
@@ -494,13 +494,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Period Drill-Down Breakdown */}
       {activeBucket && (
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
           {activeAnomaly && (
             <div
-              className={`mb-4 px-3.5 py-2.5 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              className={`mb-4 px-3.5 py-2.5 rounded-2xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
                 activeAnomaly.cause === 'high_impact_incident'
-                  ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/70 text-red-900 dark:text-red-200'
-                  : 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-900/70 text-indigo-900 dark:text-indigo-200'
+                  ? 'bg-md-error-container/60 border-md-error/30 text-md-on-error-container'
+                  : 'bg-md-accent-container/60 border-md-accent/30 text-md-on-accent-container'
               }`}
             >
               <div>
@@ -518,9 +518,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </span>
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-md-outline-variant/60">
             <div>
-              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2 text-xs text-md-on-surface-variant">
                 <Calendar className="w-3.5 h-3.5" />
                 <span>Selected {granularity} drill-down</span>
                 <span aria-hidden="true">·</span>
@@ -528,7 +528,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   {activeBucket.startDate} to {activeBucket.endDate}
                 </span>
               </div>
-              <h2 className="mt-1 text-lg font-display font-semibold text-slate-900 dark:text-slate-100">
+              <h2 className="mt-1 text-lg sm:text-xl font-display font-semibold text-md-on-surface">
                 {activeBucket.label} Performance Breakdown
               </h2>
             </div>
@@ -543,13 +543,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     selectPeriodAndEnsureVisible(buckets[activeBucketIdx - 1].key)
                   }
                   aria-label={`Previous ${granularity}`}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+                  className="p-1.5 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-low disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
                 <label
                   htmlFor="period-select"
-                  className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap sr-only"
+                  className="text-xs text-md-on-surface-variant whitespace-nowrap sr-only"
                 >
                   Jump to {granularity}:
                 </label>
@@ -557,7 +557,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   id="period-select"
                   value={activeBucket.key}
                   onChange={(e) => selectPeriodAndEnsureVisible(e.target.value)}
-                  className="text-xs font-medium bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-800 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                  className="text-xs font-medium bg-md-surface-low border border-md-outline-variant rounded-xl px-2.5 py-1.5 text-md-on-surface focus-visible:outline-2 focus-visible:outline-md-primary"
                 >
                   {buckets.map((b) => (
                     <option key={b.key} value={b.key}>
@@ -574,7 +574,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     selectPeriodAndEnsureVisible(buckets[activeBucketIdx + 1].key)
                   }
                   aria-label={`Next ${granularity}`}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 cursor-pointer"
+                  className="p-1.5 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-low disabled:opacity-40 cursor-pointer"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -582,7 +582,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onDrillToExplorer({periodKey: activeBucket.key})}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-sky-700 dark:bg-sky-600 text-white rounded-lg hover:bg-sky-800 dark:hover:bg-sky-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-md-primary text-md-on-primary rounded-full hover:brightness-110 transition-all whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Filter className="w-3.5 h-3.5" />
                 Open {activeBucket.createdCount} tickets in Explorer
@@ -591,11 +591,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {/* Drill-down Metric Row */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 py-5 border-b border-slate-100 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 py-5 border-b border-md-outline-variant/50">
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Created</div>
+              <div className="text-xs sm:text-sm text-md-on-surface-variant">Created</div>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="text-lg sm:text-xl xl:text-2xl font-semibold font-mono tabular-nums text-md-on-surface">
                   {activeBucket.createdCount}
                 </span>
                 <DailySparkline
@@ -608,7 +608,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <TrendDriverLine driver={daily7DayDrivers.intake} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
-                <div className="mt-1 text-[11px]">
+                <div className="mt-1 text-xs">
                   <PercentChangeIndicator
                     pct={volumeDelta}
                     sentiment="neutral"
@@ -620,9 +620,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Resolved</div>
+              <div className="text-xs sm:text-sm text-md-on-surface-variant">Resolved</div>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xl font-semibold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                <span className="text-lg sm:text-xl xl:text-2xl font-semibold font-mono tabular-nums text-md-tertiary">
                   {activeBucket.resolvedCount}
                 </span>
                 <DailySparkline
@@ -635,7 +635,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <TrendDriverLine driver={daily7DayDrivers.resolved} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
-                <div className="mt-1 text-[11px]">
+                <div className="mt-1 text-xs">
                   <PercentChangeIndicator
                     pct={resolvedDelta}
                     sentiment="higher_better"
@@ -647,9 +647,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Still Open</div>
+              <div className="text-xs sm:text-sm text-md-on-surface-variant">Still Open</div>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="text-lg sm:text-xl xl:text-2xl font-semibold font-mono tabular-nums text-md-on-surface">
                   {activeBucket.openBacklogCount}
                 </span>
                 <DailySparkline
@@ -662,7 +662,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <TrendDriverLine driver={daily7DayDrivers.activeOpen} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
-                <div className="mt-1 text-[11px]">
+                <div className="mt-1 text-xs">
                   <PercentChangeIndicator
                     pct={openDelta}
                     sentiment="lower_better"
@@ -674,9 +674,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Median Resolution</div>
+              <div className="text-xs sm:text-sm text-md-on-surface-variant">Median Resolution</div>
               <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="text-lg sm:text-xl xl:text-2xl font-semibold font-mono tabular-nums text-md-on-surface">
                   {formatHours(activeBucket.medianResolutionHours)}
                 </span>
                 <DailySparkline
@@ -689,7 +689,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <TrendDriverLine driver={daily7DayDrivers.medianResolutionHours} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
-                <div className="mt-1 text-[11px]">
+                <div className="mt-1 text-xs">
                   <PercentChangeIndicator
                     pct={resDelta}
                     sentiment="lower_better"
@@ -701,13 +701,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
             <div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">Period SLA Rate</div>
+              <div className="text-xs sm:text-sm text-md-on-surface-variant">Period SLA Rate</div>
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span
-                  className={`text-xl font-semibold font-mono tabular-nums ${
+                  className={`text-lg sm:text-xl xl:text-2xl font-semibold font-mono tabular-nums ${
                     activeBucket.slaCompliancePct >= 90
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-red-700 dark:text-red-400'
+                      ? 'text-md-tertiary'
+                      : 'text-md-error'
                   }`}
                 >
                   {activeBucket.slaCompliancePct}%
@@ -722,7 +722,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
               <TrendDriverLine driver={daily7DayDrivers.slaCompliancePct} className="mt-1" />
               {comparePreviousPeriod && previousBucket && (
-                <div className="mt-1 text-[11px]">
+                <div className="mt-1 text-xs">
                   <PercentChangeIndicator
                     pct={slaDelta}
                     sentiment="higher_better"
@@ -739,7 +739,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pt-6">
             {/* Categories */}
             <div className="lg:col-span-6">
-              <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-3">
+              <h3 className="text-xs font-semibold text-md-on-surface mb-3">
                 Category Breakdown (Click row to filter tickets)
               </h3>
               <div className="space-y-2.5">
@@ -750,29 +750,29 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onClick={() =>
                       onDrillToExplorer({periodKey: activeBucket.key, category: cat.category})
                     }
-                    className="w-full text-left group cursor-pointer rounded-md p-1.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                    className="w-full text-left group cursor-pointer rounded-xl p-1.5 -mx-1.5 hover:bg-md-surface-low transition-colors"
                   >
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="font-medium text-slate-800 dark:text-slate-200 group-hover:text-sky-800 dark:group-hover:text-sky-400">
+                      <span className="font-medium text-md-on-surface group-hover:text-md-primary">
                         {cat.category}
                       </span>
-                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                      <span className="font-mono tabular-nums text-md-on-surface-variant">
                         {cat.count} ({cat.sharePct}%) · {formatHours(cat.medianResolutionHours)} med ·{' '}
                         <span
                           className={
                             cat.slaCompliancePct < 90
-                              ? 'text-red-700 dark:text-red-400 font-medium'
-                              : 'text-emerald-700 dark:text-emerald-400'
+                              ? 'text-md-error font-medium'
+                              : 'text-md-tertiary'
                           }
                         >
                           {cat.slaCompliancePct}% SLA
                         </span>
                       </span>
                     </div>
-                    <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="w-full h-2 bg-md-surface-container rounded-full overflow-hidden">
                       <div
                         style={{width: `${cat.sharePct}%`}}
-                        className="h-full bg-sky-700 dark:bg-sky-500 rounded-full"
+                        className="h-full bg-md-primary rounded-full"
                       />
                     </div>
                   </button>
@@ -783,13 +783,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {/* Priority & Channel */}
             <div className="lg:col-span-6 space-y-6">
               <div>
-                <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-3">
+                <h3 className="text-xs font-semibold text-md-on-surface mb-3">
                   Priority SLA Breakdown
                 </h3>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                      <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
                         <th className="py-1.5 font-medium">Priority</th>
                         <th className="py-1.5 text-right font-medium">Count</th>
                         <th className="py-1.5 text-right font-medium">Target</th>
@@ -797,32 +797,32 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         <th className="py-1.5 text-right font-medium">SLA %</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    <tbody className="divide-y divide-md-outline-variant/40">
                       {drillPriorities.map((pr) => (
                         <tr
                           key={pr.priority}
                           onClick={() =>
                             onDrillToExplorer({periodKey: activeBucket.key, priority: pr.priority})
                           }
-                          className="hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                          className="hover:bg-md-surface-low cursor-pointer transition-colors"
                         >
-                          <td className="py-2 font-medium text-slate-800 dark:text-slate-200">
+                          <td className="py-2 font-medium text-md-on-surface">
                             {pr.priority}
                           </td>
-                          <td className="py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                          <td className="py-2 text-right font-mono tabular-nums text-md-on-surface-variant">
                             {pr.count}
                           </td>
-                          <td className="py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          <td className="py-2 text-right font-mono tabular-nums text-md-on-surface-variant">
                             {pr.slaTargetHours}h
                           </td>
-                          <td className="py-2 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                          <td className="py-2 text-right font-mono tabular-nums text-md-on-surface">
                             {formatHours(pr.medianResolutionHours)}
                           </td>
                           <td
                             className={`py-2 text-right font-mono tabular-nums font-medium ${
                               pr.slaCompliancePct < 88
-                                ? 'text-red-700 dark:text-red-400'
-                                : 'text-emerald-700 dark:text-emerald-400'
+                                ? 'text-md-error'
+                                : 'text-md-tertiary'
                             }`}
                           >
                             {pr.slaCompliancePct}%
@@ -835,13 +835,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+                <h3 className="text-xs font-semibold text-md-on-surface mb-2">
                   Intake Channels
                 </h3>
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-md-on-surface-variant">
                   {sourceCounts.map((s) => (
                     <div key={s.source} className="font-mono tabular-nums">
-                      <span className="font-sans font-medium text-slate-800 dark:text-slate-200">
+                      <span className="font-sans font-medium text-md-on-surface">
                         {s.source}:
                       </span>{' '}
                       {s.count} ({s.pct}%)

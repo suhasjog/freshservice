@@ -17,6 +17,7 @@ import {
   mean,
   percentile,
 } from '../../utils/analytics';
+import {isTicketActiveStatus, isTicketClosedStatus} from '../../utils/ticketStatus';
 import {DailySparkline} from '../charts/DailySparkline';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
 import {TrendDriverLine} from '../ui/TrendDriverLine';
@@ -56,8 +57,8 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
   const stats = useMemo(() => {
     const scopeTickets = isPeriodScoped && focusedBucket ? focusedBucket.tickets : tickets;
     const total = scopeTickets.length;
-    const active = scopeTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
-    const closed = scopeTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed');
+    const active = scopeTickets.filter((t) => isTicketActiveStatus(t.status));
+    const closed = scopeTickets.filter((t) => isTicketClosedStatus(t.status));
     const resolvedHours = closed
       .map((t) => t.resolutionHours)
       .filter((h): h is number => h !== null && Number.isFinite(h));
@@ -107,7 +108,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
     if (isPeriodScoped && compareTrends && previousBucket) {
       const prevTickets = previousBucket.tickets;
       const prevResolvedHours = prevTickets
-        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .filter((t) => isTicketClosedStatus(t.status))
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null && Number.isFinite(h));
       const prevAvgRes = prevResolvedHours.length > 0 ? mean(prevResolvedHours) : null;
@@ -136,14 +137,14 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
       const recentBuckets = buckets.slice(buckets.length - mid);
       const priorTickets = priorBuckets.flatMap((b) => b.tickets);
       const recentTickets = recentBuckets.flatMap((b) => b.tickets);
-      const priorActive = priorTickets.filter((t) => t.status === 'Open' || t.status === 'Pending').length;
-      const recentActive = recentTickets.filter((t) => t.status === 'Open' || t.status === 'Pending').length;
+      const priorActive = priorTickets.filter((t) => isTicketActiveStatus(t.status)).length;
+      const recentActive = recentTickets.filter((t) => isTicketActiveStatus(t.status)).length;
       const priorRes = priorTickets
-        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .filter((t) => isTicketClosedStatus(t.status))
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null && Number.isFinite(h));
       const recentRes = recentTickets
-        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .filter((t) => isTicketClosedStatus(t.status))
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null && Number.isFinite(h));
       const priorAvgRes = priorRes.length > 0 ? mean(priorRes) : null;
@@ -208,8 +209,8 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
   return (
     <section aria-label="KPI Summary" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <h2 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+        <div className="flex items-center gap-2 text-xs sm:text-sm text-md-on-surface-variant">
+          <h2 className="text-sm sm:text-base lg:text-lg font-display font-semibold text-md-on-surface">
             KPI Summary
           </h2>
           <span aria-hidden="true">·</span>
@@ -219,7 +220,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               : `All History across ${buckets.length} ${granularity}s`}
           </span>
         </div>
-        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="text-xs sm:text-sm font-mono tabular-nums text-md-on-surface-variant">
           {stats.total} {isPeriodScoped ? `in ${granularity}` : 'filtered tickets'}
         </span>
       </div>
@@ -229,26 +230,24 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         <button
           type="button"
           onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, statusGroup: 'active'})}
-          className={`text-left rounded-xl p-5 border transition-colors cursor-pointer group ${
+          className={`text-left rounded-2xl p-5 border transition-colors cursor-pointer group ${
             criticalVolumeExceeded
-              ? 'bg-red-50/45 dark:bg-red-950/35 border-red-300 dark:border-red-800 hover:border-red-400 dark:hover:border-red-700'
-              : 'bg-white dark:bg-[#0F1B2E] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              ? 'bg-md-error-container/50 border-md-error/40 hover:border-md-error'
+              : 'bg-md-surface-lowest border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-            <span>{isPeriodScoped ? 'Open / Pending' : 'Total Active Tickets'}</span>
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
+            <span>{isPeriodScoped ? 'Active / Open' : 'Total Active Tickets'}</span>
             {criticalVolumeExceeded ? (
-              <AlertTriangle className="w-4 h-4 text-[#B91C1C] dark:text-red-400" />
+              <AlertTriangle className="w-4 h-4 text-md-error" />
             ) : (
-              <Layers className="w-4 h-4 text-[#0B2545] dark:text-sky-400" />
+              <Layers className="w-4 h-4 text-md-primary" />
             )}
           </div>
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <span
-              className={`text-2xl font-display font-bold font-mono tabular-nums ${
-                criticalVolumeExceeded
-                  ? 'text-[#B91C1C] dark:text-red-400'
-                  : 'text-slate-900 dark:text-slate-100'
+              className={`text-xl sm:text-2xl xl:text-3xl font-display font-bold font-mono tabular-nums ${
+                criticalVolumeExceeded ? 'text-md-error' : 'text-md-on-surface'
               }`}
             >
               {stats.activeCount}
@@ -262,7 +261,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             />
           </div>
           <TrendDriverLine driver={stats.trendDrivers.activeOpen} className="mt-1.5" />
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-md-on-surface-variant">
             <span>
               {stats.prevComparison ? (
                 <PercentChangeIndicator
@@ -280,7 +279,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
                 <span className="font-mono tabular-nums">{stats.agingOver48h} open &gt; 48h</span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1 text-[#0B2545] dark:text-sky-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
               Inspect <ArrowRight className="w-3 h-3" />
             </span>
           </div>
@@ -290,14 +289,14 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         <button
           type="button"
           onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, statusGroup: 'closed'})}
-          className="text-left bg-white dark:bg-[#0F1B2E] rounded-xl p-5 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer group"
+          className="text-left bg-md-surface-lowest rounded-2xl p-5 border border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline transition-colors cursor-pointer group"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
             <span>Avg Resolution Time (Hours)</span>
-            <Clock className="w-4 h-4 text-[#0B2545] dark:text-sky-400" />
+            <Clock className="w-4 h-4 text-md-primary" />
           </div>
           <div className="mt-2.5 flex items-center justify-between gap-2">
-            <span className="text-2xl font-display font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <span className="text-xl sm:text-2xl xl:text-3xl font-display font-bold font-mono tabular-nums text-md-on-surface">
               {stats.resolvedSampleCount > 0 ? `${stats.avgResolutionHours.toFixed(1)}h` : '—'}
             </span>
             <DailySparkline
@@ -313,7 +312,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             />
           </div>
           <TrendDriverLine driver={stats.trendDrivers.avgResolutionHours} className="mt-1.5" />
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-md-on-surface-variant">
             <span>
               {stats.prevComparison && stats.prevComparison.avgResDiffHours !== null ? (
                 <PercentChangeIndicator
@@ -329,7 +328,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
                 </span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1 text-[#0B2545] dark:text-sky-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
               Inspect <ArrowRight className="w-3 h-3" />
             </span>
           </div>
@@ -339,24 +338,24 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         <button
           type="button"
           onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, slaOnly: 'breached'})}
-          className="text-left bg-white dark:bg-[#0F1B2E] rounded-xl p-5 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer group"
+          className="text-left bg-md-surface-lowest rounded-2xl p-5 border border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline transition-colors cursor-pointer group"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
             <span>SLA Compliance Rate</span>
             {stats.slaCompliancePct >= 90 ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 text-md-tertiary" />
             ) : (
-              <ShieldAlert className="w-4 h-4 text-[#B91C1C] dark:text-red-400" />
+              <ShieldAlert className="w-4 h-4 text-md-error" />
             )}
           </div>
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <span
-              className={`text-2xl font-display font-bold font-mono tabular-nums ${
+              className={`text-xl sm:text-2xl xl:text-3xl font-display font-bold font-mono tabular-nums ${
                 stats.slaCompliancePct >= 90
-                  ? 'text-emerald-700 dark:text-emerald-400'
+                  ? 'text-md-tertiary'
                   : stats.slaCompliancePct >= 75
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-[#B91C1C] dark:text-red-400'
+                    ? 'text-md-warning'
+                    : 'text-md-error'
               }`}
             >
               {stats.slaCompliancePct.toFixed(1)}%
@@ -376,7 +375,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             />
           </div>
           <TrendDriverLine driver={stats.trendDrivers.slaCompliancePct} className="mt-1.5" />
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-md-on-surface-variant">
             <span>
               {stats.prevComparison ? (
                 <PercentChangeIndicator
@@ -392,7 +391,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
                 </span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1 text-[#0B2545] dark:text-sky-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
               Breaches <ArrowRight className="w-3 h-3" />
             </span>
           </div>
@@ -402,18 +401,16 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         <button
           type="button"
           onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, statusGroup: 'all'})}
-          className="text-left bg-white dark:bg-[#0F1B2E] rounded-xl p-5 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer group"
+          className="text-left bg-md-surface-lowest rounded-2xl p-5 border border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline transition-colors cursor-pointer group"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
             <span>{isPeriodScoped ? `Ticket Intake` : 'Filtered Ticket Volume'}</span>
-            <Inbox className="w-4 h-4 text-[#0B2545] dark:text-sky-400" />
+            <Inbox className="w-4 h-4 text-md-primary" />
           </div>
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <span
-              className={`text-2xl font-display font-bold font-mono tabular-nums ${
-                criticalVolumeExceeded
-                  ? 'text-[#B91C1C] dark:text-red-400'
-                  : 'text-slate-900 dark:text-slate-100'
+              className={`text-xl sm:text-2xl xl:text-3xl font-display font-bold font-mono tabular-nums ${
+                criticalVolumeExceeded ? 'text-md-error' : 'text-md-on-surface'
               }`}
             >
               {stats.total}
@@ -427,7 +424,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
             />
           </div>
           <TrendDriverLine driver={stats.trendDrivers.intake} className="mt-1.5" />
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-md-on-surface-variant">
             <span>
               {stats.prevComparison ? (
                 <PercentChangeIndicator
@@ -443,7 +440,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
                 </span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1 text-[#0B2545] dark:text-sky-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
               Tracker <ArrowRight className="w-3 h-3" />
             </span>
           </div>

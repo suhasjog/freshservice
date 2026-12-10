@@ -21,36 +21,36 @@ export const TopInsightsCard: React.FC<TopInsightsCardProps> = ({
 
   const getIcon = (ins: TopInsightAnnotation) => {
     if (ins.kind === 'department_spike' || ins.severity === 'critical') {
-      return <AlertTriangle className="w-4 h-4 text-[#B91C1C] dark:text-red-400 shrink-0 mt-0.5" />;
+      return <AlertTriangle className="w-4 h-4 text-md-error shrink-0 mt-0.5" />;
     }
     if (ins.kind === 'department_sla') {
-      return <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />;
+      return <ShieldAlert className="w-4 h-4 text-md-warning shrink-0 mt-0.5" />;
     }
-    return <TrendingUp className="w-4 h-4 text-[#0B2545] dark:text-sky-400 shrink-0 mt-0.5" />;
+    return <TrendingUp className="w-4 h-4 text-md-primary shrink-0 mt-0.5" />;
   };
 
   const getSeverityTone = (severity: TopInsightAnnotation['severity']) => {
-    if (severity === 'critical') return 'text-[#B91C1C] dark:text-red-400';
-    if (severity === 'warning') return 'text-amber-700 dark:text-amber-400';
-    if (severity === 'positive') return 'text-emerald-700 dark:text-emerald-400';
-    return 'text-[#0B2545] dark:text-sky-400';
+    if (severity === 'critical') return 'text-md-error';
+    if (severity === 'warning') return 'text-md-warning';
+    if (severity === 'positive') return 'text-md-tertiary';
+    return 'text-md-primary';
   };
 
   return (
     <section
       aria-label="Top Insights and Trend Annotations"
-      className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+      className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 space-y-4"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-md-outline-variant/50">
         <div>
-          <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base font-display font-semibold text-md-on-surface">
             Top Insights &amp; Trend Annotations
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-md-on-surface-variant mt-0.5">
             Automated group anomaly alerts, volume shifts, and SLA trend callouts across {granularity} intervals
           </p>
         </div>
-        <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="text-xs font-mono tabular-nums text-md-on-surface-variant">
           {insights.length} key {insights.length === 1 ? 'annotation' : 'annotations'}
         </span>
       </div>
@@ -60,15 +60,15 @@ export const TopInsightsCard: React.FC<TopInsightsCardProps> = ({
           const isPeriodFocused = ins.periodKey !== undefined && ins.periodKey === selectedPeriodKey;
           const surfaceTint =
             ins.severity === 'critical'
-              ? 'bg-red-50/45 dark:bg-red-950/30 border-red-200/90 dark:border-red-900/60'
+              ? 'bg-md-error-container/40 border-md-error/30'
               : ins.severity === 'warning'
-                ? 'bg-amber-50/35 dark:bg-amber-950/25 border-amber-200/80 dark:border-amber-900/55'
-                : 'bg-slate-50/75 dark:bg-slate-800/55 border-slate-200 dark:border-slate-700/80';
+                ? 'bg-md-warning-container/40 border-md-warning/30'
+                : 'bg-md-surface-low border-md-outline-variant/50';
 
           return (
             <div
               key={ins.id}
-              className={`rounded-lg border p-4 flex flex-col justify-between gap-3 ${surfaceTint}`}
+              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${surfaceTint}`}
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -79,10 +79,10 @@ export const TopInsightsCard: React.FC<TopInsightsCardProps> = ({
                     </span>
                     {ins.periodLabel && (
                       <>
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                        <span aria-hidden="true" className="text-md-outline">
                           ·
                         </span>
-                        <span className="text-slate-500 dark:text-slate-400">{ins.periodLabel}</span>
+                        <span className="text-md-on-surface-variant">{ins.periodLabel}</span>
                       </>
                     )}
                   </div>
@@ -95,36 +95,36 @@ export const TopInsightsCard: React.FC<TopInsightsCardProps> = ({
                   </span>
                 </div>
 
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                <h3 className="text-sm font-semibold text-md-on-surface leading-snug">
                   {ins.title}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                <p className="text-xs text-md-on-surface-variant leading-relaxed">
                   {ins.annotation}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/60 dark:border-slate-700/60 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-md-outline-variant/50 text-xs">
                 {ins.periodKey ? (
                   <button
                     type="button"
                     onClick={() => onSelectPeriodKey(ins.periodKey!)}
                     className={`inline-flex items-center gap-1 font-medium cursor-pointer transition-colors ${
                       isPeriodFocused
-                        ? 'text-[#B91C1C] dark:text-red-400'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-[#0B2545] dark:hover:text-sky-400'
+                        ? 'text-md-error'
+                        : 'text-md-on-surface-variant hover:text-md-primary'
                     }`}
                   >
                     <LineChart className="w-3.5 h-3.5" />
                     <span>{isPeriodFocused ? 'Focused on chart' : 'Highlight on chart'}</span>
                   </button>
                 ) : (
-                  <span className="text-slate-400 dark:text-slate-500">Cross-period pattern</span>
+                  <span className="text-md-outline">Cross-period pattern</span>
                 )}
 
                 <button
                   type="button"
                   onClick={() => onInspectTickets(ins.filterPatch)}
-                  className="inline-flex items-center gap-1 font-medium text-[#0B2545] dark:text-sky-400 hover:text-[#B91C1C] dark:hover:text-red-400 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 font-medium text-md-primary hover:underline transition-colors cursor-pointer"
                 >
                   Inspect tickets
                   <ArrowRight className="w-3.5 h-3.5" />

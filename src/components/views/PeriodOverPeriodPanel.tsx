@@ -77,17 +77,17 @@ export const PeriodOverPeriodPanel: React.FC<PeriodOverPeriodPanelProps> = ({
     return (
       <section
         aria-label="Period-over-Period Comparison"
-        className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400"
+        className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-md-on-surface-variant"
       >
         <div className="flex items-center gap-2">
-          <ArrowLeftRight className="w-3.5 h-3.5 text-[#0B2545] dark:text-sky-400 shrink-0" />
-          <span className="font-semibold text-slate-900 dark:text-slate-100">
+          <ArrowLeftRight className="w-3.5 h-3.5 text-md-primary shrink-0" />
+          <span className="font-semibold text-md-on-surface">
             {comparisonName} Comparison
           </span>
           <span aria-hidden="true">·</span>
           <span>
             No earlier {granularity} exists before{' '}
-            <strong className="text-slate-700 dark:text-slate-200">{activeBucket.label}</strong> to
+            <strong className="text-md-on-surface">{activeBucket.label}</strong> to
             compare against.
           </span>
         </div>
@@ -221,12 +221,12 @@ export const PeriodOverPeriodPanel: React.FC<PeriodOverPeriodPanelProps> = ({
     <div className="overflow-x-auto">
       <table className="w-full text-xs text-left border-collapse">
         <thead>
-          <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+          <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
             <th className="py-2 pr-3 font-medium">{groupLabel}</th>
             <th className="py-2 px-2.5 text-right font-medium whitespace-nowrap">
               {previousBucket.label}
             </th>
-            <th className="py-2 px-2.5 text-right font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+            <th className="py-2 px-2.5 text-right font-semibold text-md-on-surface whitespace-nowrap">
               {activeBucket.label}
             </th>
             <th className="py-2 pl-2.5 text-right font-medium whitespace-nowrap">
@@ -234,29 +234,29 @@ export const PeriodOverPeriodPanel: React.FC<PeriodOverPeriodPanelProps> = ({
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+        <tbody className="divide-y divide-md-outline-variant/40">
           {rows.map((row) => (
             <tr
               key={row.id}
               onClick={row.onClick}
               className={
                 row.onClick
-                  ? 'hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer'
+                  ? 'hover:bg-md-surface-low transition-colors cursor-pointer'
                   : ''
               }
             >
-              <td className="py-2.5 pr-3 font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              <td className="py-2.5 pr-3 font-medium text-md-on-surface whitespace-nowrap">
                 {row.label}
               </td>
-              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
                 {row.prevDisplay}
               </td>
-              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+              <td className="py-2.5 px-2.5 text-right font-mono tabular-nums font-semibold text-md-on-surface whitespace-nowrap">
                 {row.currDisplay}
               </td>
               <td className="py-2.5 pl-2.5 text-right whitespace-nowrap">
                 <span className="inline-flex items-center justify-end gap-2">
-                  <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  <span className="font-mono tabular-nums text-md-on-surface-variant">
                     {row.rawDiffDisplay}
                   </span>
                   <PercentChangeIndicator
@@ -277,22 +277,22 @@ export const PeriodOverPeriodPanel: React.FC<PeriodOverPeriodPanelProps> = ({
   return (
     <section
       aria-label="Period-over-Period Comparison"
-      className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5"
+      className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <ArrowLeftRight className="w-4 h-4 text-[#0B2545] dark:text-sky-400 shrink-0" />
-          <h2 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-md-outline-variant/50">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-md-on-surface-variant">
+          <ArrowLeftRight className="w-4 h-4 text-md-primary shrink-0" />
+          <h2 className="text-sm font-display font-semibold text-md-on-surface">
             {comparisonName} Comparison
           </h2>
           <span aria-hidden="true">·</span>
           <span>
-            <strong className="font-medium text-slate-800 dark:text-slate-200">
+            <strong className="font-medium text-md-on-surface">
               {activeBucket.label}
               {isSelectedCurrent ? ' (Current)' : ''}
             </strong>{' '}
             vs{' '}
-            <strong className="font-medium text-slate-700 dark:text-slate-300">
+            <strong className="font-medium text-md-on-surface">
               {previousBucket.label}
             </strong>
           </span>
@@ -306,7 +306,7 @@ export const PeriodOverPeriodPanel: React.FC<PeriodOverPeriodPanelProps> = ({
         <button
           type="button"
           onClick={() => onSelectPeriodKey(previousBucket.key)}
-          className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+          className="text-xs font-medium text-md-primary hover:underline whitespace-nowrap shrink-0 cursor-pointer"
         >
           Inspect {previousBucket.label}
         </button>

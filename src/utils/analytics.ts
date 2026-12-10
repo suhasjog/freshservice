@@ -14,6 +14,7 @@ import type {
   TopInsightAnnotation,
   VolumeAnomaly,
 } from '../types/ticket';
+import {isTicketActiveStatus, isTicketClosedStatus} from './ticketStatus';
 
 export function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
@@ -150,8 +151,8 @@ export function buildPeriodBuckets(tickets: TicketRecord[], granularity: Granula
   const buckets: PeriodBucket[] = Array.from(map.values())
     .sort((a, b) => a.key.localeCompare(b.key))
     .map((entry) => {
-      const resolved = entry.tickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed');
-      const openBacklogCount = entry.tickets.filter((t) => t.status === 'Open' || t.status === 'Pending').length;
+      const resolved = entry.tickets.filter((t) => isTicketClosedStatus(t.status));
+      const openBacklogCount = entry.tickets.filter((t) => isTicketActiveStatus(t.status)).length;
       const resHours = resolved
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null && Number.isFinite(h));
@@ -545,7 +546,7 @@ export function buildDaily7DayTrends(
       const isOpenAtDayEnd =
         pt.resolvedMs !== null
           ? pt.resolvedMs > day.dayEndMs
-          : pt.ticket.status === 'Open' || pt.ticket.status === 'Pending';
+          : isTicketActiveStatus(pt.ticket.status);
       if (isOpenAtDayEnd) {
         openDayList.push(pt.ticket);
         if (day.dayEndMs - pt.createdMs > 48 * 3600_000) {
@@ -822,12 +823,12 @@ export function buildAgentWorkloadMatrix(
       for (const wh of weekHeaders) {
         const cellTickets = info.tickets.filter((t) => getIsoWeekInfo(new Date(t.createdAt)).key === wh.key);
         const resolvedInSla = cellTickets.filter(
-          (t) => (t.status === 'Resolved' || t.status === 'Closed') && !t.slaBreached
+          (t) => isTicketClosedStatus(t.status) && !t.slaBreached
         ).length;
         const resolvedBreached = cellTickets.filter(
-          (t) => (t.status === 'Resolved' || t.status === 'Closed') && t.slaBreached
+          (t) => isTicketClosedStatus(t.status) && t.slaBreached
         ).length;
-        const stillOpen = cellTickets.filter((t) => t.status === 'Open' || t.status === 'Pending').length;
+        const stillOpen = cellTickets.filter((t) => isTicketActiveStatus(t.status)).length;
         const weightedEffort = Number(
           cellTickets.reduce((acc, t) => acc + EFFORT_WEIGHT[t.priority], 0).toFixed(1)
         );
@@ -1659,7 +1660,7 @@ export function buildTicketAgingHeatmap(
   let totalOver48h = 0;
 
   for (const t of tickets) {
-    if (t.status !== 'Open' && t.status !== 'Pending') continue;
+    if (!isTicketActiveStatus(t.status)) continue;
 
     const dept = t.group || 'Unassigned';
     const createdMs = new Date(t.createdAt).getTime();
@@ -2098,9 +2099,7 @@ export function buildSummaryTrendDrivers(
           );
 
   // 2. Resolved driver
-  const resolvedTickets = scopeTickets.filter(
-    (t) => t.status === 'Resolved' || t.status === 'Closed'
-  );
+  const resolvedTickets = scopeTickets.filter((t) => isTicketClosedStatus(t.status));
   const resolvedDir = detectSparklineDirection(trends.resolved, {minDelta: 0.6, pctThreshold: 15});
   const topResolvedCat = topFacetByLiftOrCount(resolvedTickets, [], (t) => t.category);
   const resolved: MetricTrendDriver =
@@ -2127,7 +2126,7 @@ export function buildSummaryTrendDrivers(
           );
 
   // 3. Active Open / Backlog driver
-  const openTickets = scopeTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+  const openTickets = scopeTickets.filter((t) => isTicketActiveStatus(t.status));
   const openDir = detectSparklineDirection(trends.activeOpen, {minDelta: 0.8, pctThreshold: 12});
   const topOpenCat = topFacetByLiftOrCount(openTickets, [], (t) => t.category);
   const topOpenGroup = topFacetByLiftOrCount(openTickets, [], (t) => t.group);
@@ -2846,3 +2845,178 @@ export function buildAgentCapacityUtilization(
     maxScaleValue: maxVal,
   };
 }
+
+export interface AgentPriorityBreakdownRow {
+  agent: string;
+  group: string;
+  total: number;
+  openCount: number;
+  closedCount: number;
+  urgent: number;
+  high: number;
+  medium: number;
+  low: number;
+}
+
+export function buildTicketsByAgentPriority(
+  tickets: TicketRecord[],
+  scope: 'all' | 'open' = 'all'
+): AgentPriorityBreakdownRow[] {
+  const map = new Map<string, AgentPriorityBreakdownRow>();
+
+  for (const t of tickets) {
+    const isOpen = isTicketActiveStatus(t.status);
+    if (scope === 'open' && !isOpen) continue;
+
+    const agentName = t.agent || 'Unassigned';
+    let row = map.get(agentName);
+    if (!row) {
+      row = {
+        agent: agentName,
+        group: t.group || 'Service Desk',
+        total: 0,
+        openCount: 0,
+        closedCount: 0,
+        urgent: 0,
+        high: 0,
+        medium: 0,
+        low: 0,
+      };
+      map.set(agentName, row);
+    }
+
+    row.total += 1;
+    if (isOpen) row.openCount += 1;
+    else row.closedCount += 1;
+
+    if (t.priority === 'Urgent') row.urgent += 1;
+    else if (t.priority === 'High') row.high += 1;
+    else if (t.priority === 'Medium') row.medium += 1;
+    else row.low += 1;
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) =>
+      b.total - a.total ||
+      b.urgent + b.high - (a.urgent + a.high) ||
+      a.agent.localeCompare(b.agent)
+  );
+}
+
+export interface PriorityAgingRow {
+  priority: TicketPriority;
+  totalOpen: number;
+  avgAgeHours: number;
+  oldestAgeHours: number;
+  breachedOpen: number;
+  over48hCount: number;
+  buckets: Record<TicketAgingBucketKey, number>;
+}
+
+export interface PriorityAgingResult {
+  rows: PriorityAgingRow[];
+  columnTotals: Record<TicketAgingBucketKey, number>;
+  totalOpen: number;
+  totalOver48h: number;
+  maxPriorityOpen: number;
+}
+
+export function buildTicketAgingByPriority(
+  tickets: TicketRecord[],
+  referenceNowMs = Date.now()
+): PriorityAgingResult {
+  const PRIORITY_ORDER: TicketPriority[] = ['Urgent', 'High', 'Medium', 'Low'];
+  const state = new Map<
+    TicketPriority,
+    {
+      totalOpen: number;
+      ageHoursSum: number;
+      oldestAgeHours: number;
+      breachedOpen: number;
+      over48hCount: number;
+      buckets: Record<TicketAgingBucketKey, number>;
+    }
+  >();
+
+  for (const pri of PRIORITY_ORDER) {
+    state.set(pri, {
+      totalOpen: 0,
+      ageHoursSum: 0,
+      oldestAgeHours: 0,
+      breachedOpen: 0,
+      over48hCount: 0,
+      buckets: {
+        '0_24h': 0,
+        '24_48h': 0,
+        '48h_7d': 0,
+        over_7d: 0,
+      },
+    });
+  }
+
+  const columnTotals: Record<TicketAgingBucketKey, number> = {
+    '0_24h': 0,
+    '24_48h': 0,
+    '48h_7d': 0,
+    over_7d: 0,
+  };
+
+  let totalOpen = 0;
+  let totalOver48h = 0;
+
+  for (const t of tickets) {
+    if (!isTicketActiveStatus(t.status)) continue;
+
+    const entry = state.get(t.priority) ?? state.get('Medium')!;
+    const createdMs = new Date(t.createdAt).getTime();
+    const ageHours = Number.isNaN(createdMs)
+      ? 0
+      : Math.max(0, (referenceNowMs - createdMs) / 3600_000);
+
+    let bucketKey: TicketAgingBucketKey;
+    if (ageHours <= 24) bucketKey = '0_24h';
+    else if (ageHours <= 48) bucketKey = '24_48h';
+    else if (ageHours <= 7 * 24) bucketKey = '48h_7d';
+    else bucketKey = 'over_7d';
+
+    entry.totalOpen += 1;
+    entry.ageHoursSum += ageHours;
+    if (ageHours > entry.oldestAgeHours) entry.oldestAgeHours = ageHours;
+    if (t.slaBreached) entry.breachedOpen += 1;
+    if (ageHours > 48) {
+      entry.over48hCount += 1;
+      totalOver48h += 1;
+    }
+
+    entry.buckets[bucketKey] += 1;
+    columnTotals[bucketKey] += 1;
+    totalOpen += 1;
+  }
+
+  let maxPriorityOpen = 1;
+  const rows: PriorityAgingRow[] = PRIORITY_ORDER.map((priority) => {
+    const entry = state.get(priority)!;
+    if (entry.totalOpen > maxPriorityOpen) {
+      maxPriorityOpen = entry.totalOpen;
+    }
+    return {
+      priority,
+      totalOpen: entry.totalOpen,
+      avgAgeHours:
+        entry.totalOpen > 0 ? Number((entry.ageHoursSum / entry.totalOpen).toFixed(1)) : 0,
+      oldestAgeHours: Number(entry.oldestAgeHours.toFixed(1)),
+      breachedOpen: entry.breachedOpen,
+      over48hCount: entry.over48hCount,
+      buckets: entry.buckets,
+    };
+  });
+
+  return {
+    rows,
+    columnTotals,
+    totalOpen,
+    totalOver48h,
+    maxPriorityOpen,
+  };
+}
+

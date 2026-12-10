@@ -20,6 +20,7 @@ import {
   mean,
   percentile,
 } from '../../utils/analytics';
+import {isTicketActiveStatus, isTicketClosedStatus} from '../../utils/ticketStatus';
 import {DailySparkline} from '../charts/DailySparkline';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
 import {TrendDriverLine} from '../ui/TrendDriverLine';
@@ -194,8 +195,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   const computed = useMemo(() => {
     const scopeTickets = isPeriodScoped && focusedBucket ? focusedBucket.tickets : tickets;
     const total = scopeTickets.length;
-    const resolved = scopeTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed');
-    const open = scopeTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+    const resolved = scopeTickets.filter((t) => isTicketClosedStatus(t.status));
+    const open = scopeTickets.filter((t) => isTicketActiveStatus(t.status));
     const resHrs = resolved.map((t) => t.resolutionHours).filter((h): h is number => h !== null);
     const frMins = scopeTickets
       .map((t) => (t.firstResponseHours !== null ? t.firstResponseHours * 60 : null))
@@ -215,7 +216,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
     const topAllCategories = buildCategoryBreakdowns(scopeTickets).slice(0, 3);
 
     const urgentHigh = scopeTickets.filter((t) => t.priority === 'Urgent' || t.priority === 'High');
-    const openUrgentHigh = urgentHigh.filter((t) => t.status === 'Open' || t.status === 'Pending');
+    const openUrgentHigh = urgentHigh.filter((t) => isTicketActiveStatus(t.status));
 
     const sourceMap = new Map<string, number>();
     for (const t of scopeTickets) {
@@ -263,7 +264,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       const prevReopenedCount = prevTickets.filter((t) => t.reopenedCount > 0).length;
       const prevReopenRate = prevTickets.length > 0 ? (prevReopenedCount / prevTickets.length) * 100 : 0;
       const prevTopSourceCount = prevTickets.filter((t) => t.source === topSourceName).length;
-      const prevOpen = prevTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+      const prevOpen = prevTickets.filter((t) => isTicketActiveStatus(t.status));
       const prevEndMs = new Date(`${previousBucket.endDate}T23:59:59Z`).getTime();
       const prevAgingCount = prevOpen.filter(
         (t) => prevEndMs - new Date(t.createdAt).getTime() > 48 * 3600_000
@@ -300,11 +301,11 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       const priorTickets = priorBuckets.flatMap((b) => b.tickets);
       const recentTickets = recentBuckets.flatMap((b) => b.tickets);
       const priorRes = priorTickets
-        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .filter((t) => isTicketClosedStatus(t.status))
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null);
       const recentRes = recentTickets
-        .filter((t) => t.status === 'Resolved' || t.status === 'Closed')
+        .filter((t) => isTicketClosedStatus(t.status))
         .map((t) => t.resolutionHours)
         .filter((h): h is number => h !== null);
       const priorMedRes = percentile(priorRes, 0.5);
@@ -319,8 +320,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         recentTickets.length > 0
           ? ((recentTickets.length - recentBreaches) / recentTickets.length) * 100
           : 100;
-      const priorOpen = priorTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
-      const recentOpen = recentTickets.filter((t) => t.status === 'Open' || t.status === 'Pending');
+      const priorOpen = priorTickets.filter((t) => isTicketActiveStatus(t.status));
+      const recentOpen = recentTickets.filter((t) => isTicketActiveStatus(t.status));
       const priorFr = priorTickets
         .map((t) => (t.firstResponseHours !== null ? t.firstResponseHours * 60 : null))
         .filter((m): m is number => m !== null);
@@ -508,16 +509,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'ticket_volume':
         return (
           <>
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
               <span>Ticket Volume &amp; Clearance</span>
               {criticalVolumeExceeded && (
-                <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
+                <AlertTriangle className="w-3.5 h-3.5 text-md-error shrink-0" />
               )}
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  criticalVolumeExceeded ? 'text-red-700 dark:text-red-400' : 'text-slate-900 dark:text-slate-100'
+                  criticalVolumeExceeded ? 'text-md-error' : 'text-md-on-surface'
                 }`}
               >
                 {computed.total}
@@ -533,7 +534,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             <TrendDriverLine driver={computed.trendDrivers.intake} className="mt-1.5" />
             <div
               className={`mt-1.5 text-xs ${
-                criticalVolumeExceeded ? 'text-red-700 dark:text-red-400 font-medium font-mono tabular-nums' : 'text-slate-500 dark:text-slate-400'
+                criticalVolumeExceeded ? 'text-md-error font-medium font-mono tabular-nums' : 'text-md-on-surface-variant'
               }`}
             >
               {criticalVolumeExceeded && criticalVolumeThreshold ? (
@@ -558,9 +559,9 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'median_resolution':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Median Resolution Time (P50)</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">Median Resolution Time (P50)</div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
                 {formatHours(computed.medianRes)}
               </span>
               <DailySparkline
@@ -572,7 +573,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.medianResolutionHours} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.medResPct}
@@ -593,11 +594,11 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'sla_compliance':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Overall SLA Compliance</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">Overall SLA Compliance</div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  Number(computed.slaPct) >= 90 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
+                  Number(computed.slaPct) >= 90 ? 'text-md-tertiary' : 'text-md-warning'
                 }`}
               >
                 {computed.slaPct}%
@@ -611,7 +612,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.slaCompliancePct} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.slaPctDelta}
@@ -632,11 +633,11 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'sla_breach_count':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">SLA Breach Count</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">SLA Breach Count</div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  computed.breachedCount > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
+                  computed.breachedCount > 0 ? 'text-md-error' : 'text-md-tertiary'
                 }`}
               >
                 {computed.breachedCount}
@@ -651,7 +652,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             </div>
             <TrendDriverLine driver={computed.trendDrivers.slaBreached} className="mt-1.5" />
             <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-md-on-surface-variant">
                 {computed.prevDelta ? (
                   <PercentChangeIndicator
                     pct={computed.prevDelta.breachPctDelta}
@@ -672,7 +673,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     slaOnly: 'breached',
                   })
                 }
-                className="text-sky-700 dark:text-sky-400 hover:underline font-medium cursor-pointer shrink-0"
+                className="text-md-primary hover:underline font-medium cursor-pointer shrink-0"
               >
                 Inspect breaches
               </button>
@@ -683,9 +684,9 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'active_backlog':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Backlog &amp; Reopens</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">Active Backlog &amp; Reopens</div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
                 {computed.openCount}
               </span>
               <DailySparkline
@@ -697,7 +698,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.activeOpen} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.openPctDelta}
@@ -718,9 +719,9 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'first_response_time':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">First Response Speed</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">First Response Speed</div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
                 {computed.medianFrMin}m
               </span>
               <DailySparkline
@@ -732,7 +733,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.firstResponseMin} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.frPctDelta}
@@ -754,8 +755,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-slate-500 dark:text-slate-400">Top Incident Categories</span>
-              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="font-medium text-md-on-surface-variant">Top Incident Categories</span>
+              <span className="font-mono tabular-nums text-md-outline">
                 {computed.incidentTotal} total
               </span>
             </div>
@@ -766,19 +767,19 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     key={cat.category}
                     type="button"
                     onClick={() => onDrillToExplorer({category: cat.category})}
-                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded px-1 -mx-1 py-0.5 transition-colors cursor-pointer text-left"
+                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-md-surface-low rounded-xl px-1.5 -mx-1.5 py-0.5 transition-colors cursor-pointer text-left"
                   >
-                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{cat.category}</span>
-                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                    <span className="font-medium text-md-on-surface truncate">{cat.category}</span>
+                    <span className="font-mono tabular-nums text-md-on-surface-variant shrink-0">
                       {cat.count} ·{' '}
-                      <span className={cat.slaCompliancePct < 90 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}>
+                      <span className={cat.slaCompliancePct < 90 ? 'text-md-error' : 'text-md-tertiary'}>
                         {cat.slaCompliancePct}%
                       </span>
                     </span>
                   </button>
                 ))
               ) : (
-                <div className="text-xs text-slate-500 dark:text-slate-400 py-2">No Incident records in scope</div>
+                <div className="text-xs text-md-on-surface-variant py-2">No Incident records in scope</div>
               )}
             </div>
           </>
@@ -788,8 +789,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
         return (
           <>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-slate-500 dark:text-slate-400">Top Ticket Categories</span>
-              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">All types</span>
+              <span className="font-medium text-md-on-surface-variant">Top Ticket Categories</span>
+              <span className="font-mono tabular-nums text-md-outline">All types</span>
             </div>
             <div className="mt-2.5 space-y-1.5">
               {computed.topAllCategories.length > 0 ? (
@@ -798,16 +799,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     key={cat.category}
                     type="button"
                     onClick={() => onDrillToExplorer({category: cat.category})}
-                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded px-1 -mx-1 py-0.5 transition-colors cursor-pointer text-left"
+                    className="w-full flex items-center justify-between gap-2 text-xs hover:bg-md-surface-low rounded-xl px-1.5 -mx-1.5 py-0.5 transition-colors cursor-pointer text-left"
                   >
-                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{cat.category}</span>
-                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                    <span className="font-medium text-md-on-surface truncate">{cat.category}</span>
+                    <span className="font-mono tabular-nums text-md-on-surface-variant shrink-0">
                       {cat.count} ({cat.sharePct}%)
                     </span>
                   </button>
                 ))
               ) : (
-                <div className="text-xs text-slate-500 dark:text-slate-400 py-2">No categories available</div>
+                <div className="text-xs text-md-on-surface-variant py-2">No categories available</div>
               )}
             </div>
           </>
@@ -816,11 +817,11 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'urgent_high_share':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-xs font-medium text-md-on-surface-variant">
               Urgent &amp; High Severity Queue
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
                 {computed.urgentHighCount}
               </span>
               <DailySparkline
@@ -833,7 +834,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             </div>
             <TrendDriverLine driver={computed.trendDrivers.urgentHigh} className="mt-1.5" />
             <div className="mt-1.5 flex items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-md-on-surface-variant">
                 {computed.prevDelta ? (
                   <PercentChangeIndicator
                     pct={computed.prevDelta.urgentHighPctDelta}
@@ -849,7 +850,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               <button
                 type="button"
                 onClick={() => onDrillToExplorer({priority: 'High'})}
-                className="text-sky-700 dark:text-sky-400 hover:underline font-medium cursor-pointer shrink-0"
+                className="text-md-primary hover:underline font-medium cursor-pointer shrink-0"
               >
                 Filter High
               </button>
@@ -860,9 +861,9 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'reopened_tickets':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Reopened Ticket Rate</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">Reopened Ticket Rate</div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+              <span className="text-2xl font-display font-semibold text-md-on-surface font-mono tabular-nums">
                 {computed.reopenPct}%
               </span>
               <DailySparkline
@@ -874,7 +875,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.reopenedRatePct} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.reopenPctDelta}
@@ -892,11 +893,11 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'top_intake_channel':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <div className="text-xs font-medium text-md-on-surface-variant">
               Primary Intake Channel
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-2xl font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
+              <span className="text-2xl font-display font-semibold text-md-on-surface truncate">
                 {computed.topSourceName}
               </span>
               <DailySparkline
@@ -908,7 +909,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.topSourceCount} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.topSourcePctDelta}
@@ -929,11 +930,11 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
       case 'unassigned_aging':
         return (
           <>
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Triage &amp; Aging &gt;48h Risk</div>
+            <div className="text-xs font-medium text-md-on-surface-variant">Triage &amp; Aging &gt;48h Risk</div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span
                 className={`text-2xl font-display font-semibold font-mono tabular-nums ${
-                  computed.agingOver48hCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
+                  computed.agingOver48hCount > 0 ? 'text-md-warning' : 'text-md-tertiary'
                 }`}
               >
                 {computed.agingOver48hCount}
@@ -947,7 +948,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               />
             </div>
             <TrendDriverLine driver={computed.trendDrivers.agingOver48h} className="mt-1.5" />
-            <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-1.5 text-xs text-md-on-surface-variant">
               {computed.prevDelta ? (
                 <PercentChangeIndicator
                   pct={computed.prevDelta.agingPctDelta}
@@ -967,8 +968,8 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
   return (
     <section aria-label="Pinned overview metrics" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span className="font-semibold text-slate-800 dark:text-slate-100 text-sm font-display">
+        <div className="flex items-center gap-2 text-xs text-md-on-surface-variant">
+          <span className="font-semibold text-md-on-surface text-sm font-display">
             Pinned Metrics
           </span>
           <span aria-hidden="true">·</span>
@@ -981,21 +982,21 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-md-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={metricSearch}
               onChange={(e) => setMetricSearch(e.target.value)}
               placeholder="Filter metrics..."
               aria-label="Filter metrics by name or keyword"
-              className="w-44 pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-sky-600"
+              className="w-44 pl-8 pr-7 py-1.5 text-xs bg-md-surface-lowest border border-md-outline-variant rounded-full text-md-on-surface placeholder:text-md-outline focus-visible:outline-2 focus-visible:outline-md-primary"
             />
             {metricSearch && (
               <button
                 type="button"
                 onClick={() => setMetricSearch('')}
                 aria-label="Clear metric search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-md-outline hover:text-md-on-surface cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -1008,7 +1009,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             onChange={(e) =>
               setMetricGroupFilter(e.target.value as 'All' | MetricDefinition['group'])
             }
-            className="text-xs font-medium bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface focus-visible:outline-2 focus-visible:outline-md-primary"
           >
             <option value="All">All Metric Groups</option>
             <option value="Throughput">Throughput</option>
@@ -1020,7 +1021,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             <button
               type="button"
               onClick={clearMetricFilters}
-              className="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-medium text-md-on-surface-variant hover:text-md-on-surface bg-md-surface-container hover:bg-md-surface-high rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Clear
             </button>
@@ -1030,7 +1031,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             <button
               type="button"
               onClick={resetToDefault}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-md-on-surface-variant hover:text-md-on-surface bg-md-surface-lowest border border-md-outline-variant rounded-full hover:bg-md-surface-low transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Default
@@ -1039,10 +1040,10 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
           <button
             type="button"
             onClick={() => setIsCustomizing((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isCustomizing
-                ? 'bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-600'
-                : 'bg-white dark:bg-[#0F1B2E] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                ? 'bg-md-primary text-md-on-primary border-transparent'
+                : 'bg-md-surface-lowest text-md-on-surface border-md-outline-variant hover:bg-md-surface-low'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -1053,13 +1054,13 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
 
       {/* Inline Metric Catalog Picker */}
       {isCustomizing && (
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4 pb-3 border-b border-md-outline-variant/50">
             <div>
-              <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="text-sm font-display font-semibold text-md-on-surface">
                 Pin or Unpin Overview Metrics
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-md-on-surface-variant mt-0.5">
                 Filter and select metrics to display on your Overview board. Preferences are saved automatically in this browser.
               </p>
             </div>
@@ -1067,7 +1068,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               type="button"
               onClick={() => setIsCustomizing(false)}
               aria-label="Close metric picker"
-              className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+              className="p-1.5 text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container rounded-full cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1082,10 +1083,10 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     key={group}
                     type="button"
                     onClick={() => setMetricGroupFilter(group)}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 text-xs font-medium rounded-full border transition-colors whitespace-nowrap cursor-pointer ${
                       metricGroupFilter === group
-                        ? 'bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-600'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700'
+                        ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                        : 'bg-md-surface-low text-md-on-surface-variant border-md-outline-variant/70 hover:text-md-on-surface hover:bg-md-surface-container'
                     }`}
                   >
                     {group}
@@ -1095,7 +1096,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden text-xs">
+              <div className="inline-flex bg-md-surface-container p-0.5 rounded-full text-xs">
                 {(
                   [
                     {id: 'all', label: `All (${METRIC_CATALOG.length})`},
@@ -1110,17 +1111,17 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setCatalogPinFilter(tab.id)}
-                    className={`px-2.5 py-1 font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-3 py-1 font-medium rounded-full transition-colors whitespace-nowrap cursor-pointer ${
                       catalogPinFilter === tab.id
-                        ? 'bg-sky-700 dark:bg-sky-600 text-white'
-                        : 'bg-white dark:bg-[#0F1B2E] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                        : 'text-md-on-surface-variant hover:text-md-on-surface'
                     }`}
                   >
                     {tab.label}
                   </button>
                 ))}
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-mono tabular-nums text-md-on-surface-variant">
                 {filteredCatalogMetrics.length} shown
               </span>
             </div>
@@ -1135,16 +1136,16 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                 return (
                   <div
                     key={metric.id}
-                    className={`flex items-start justify-between gap-3 p-3.5 rounded-lg border transition-colors ${
+                    className={`flex items-start justify-between gap-3 p-3.5 rounded-2xl border transition-colors ${
                       isPinned
-                        ? 'border-sky-200 dark:border-sky-800/80 bg-sky-50/40 dark:bg-sky-950/35'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/50'
+                        ? 'border-md-primary/35 bg-md-primary-container/35'
+                        : 'border-md-outline-variant/60 bg-md-surface-low/60'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs text-slate-400 dark:text-slate-500 font-medium">{metric.group}</div>
-                      <div className="text-sm font-medium text-slate-900 dark:text-slate-100 mt-0.5">{metric.title}</div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      <div className="text-xs text-md-outline font-medium">{metric.group}</div>
+                      <div className="text-sm font-medium text-md-on-surface mt-0.5">{metric.title}</div>
+                      <p className="text-xs text-md-on-surface-variant mt-0.5 leading-relaxed">
                         {metric.description}
                       </p>
                     </div>
@@ -1152,10 +1153,10 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                       type="button"
                       disabled={disableUnpin}
                       onClick={() => togglePin(metric.id)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 ${
+                      className={`inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 ${
                         isPinned
-                          ? 'bg-sky-700 dark:bg-sky-600 text-white border-sky-700 dark:border-sky-600 hover:bg-sky-800 dark:hover:bg-sky-500'
-                          : 'bg-white dark:bg-[#0F1B2E] text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                          ? 'bg-md-primary text-md-on-primary border-transparent hover:brightness-110'
+                          : 'bg-md-surface-lowest text-md-on-surface border-md-outline-variant hover:bg-md-surface-container'
                       }`}
                     >
                       {isPinned ? (
@@ -1175,12 +1176,12 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
               })}
             </div>
           ) : (
-            <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-lg space-y-2">
+            <div className="py-8 text-center text-xs text-md-on-surface-variant border border-dashed border-md-outline-variant rounded-2xl space-y-2">
               <div>No metrics match the active search or category filter.</div>
               <button
                 type="button"
                 onClick={clearMetricFilters}
-                className="text-sky-700 dark:text-sky-400 font-medium hover:underline cursor-pointer"
+                className="text-md-primary font-medium hover:underline cursor-pointer"
               >
                 Reset metric filters
               </button>
@@ -1198,23 +1199,23 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
             return (
               <div
                 key={id}
-                className={`rounded-xl p-5 flex flex-col justify-between border ${
+                className={`rounded-2xl p-5 flex flex-col justify-between border ${
                   isVolumeAlertCard
-                    ? 'bg-red-50/45 dark:bg-red-950/35 border-red-300 dark:border-red-900/70'
-                    : 'bg-white dark:bg-[#0F1B2E] border-slate-200 dark:border-slate-800'
+                    ? 'bg-md-error-container/50 border-md-error/40'
+                    : 'bg-md-surface-lowest border-md-outline-variant/70'
                 }`}
               >
                 <div>{renderCardBody(id)}</div>
 
                 {isCustomizing && (
-                  <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                  <div className="mt-4 pt-3 border-t border-md-outline-variant/50 flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={actualIdx <= 0}
                         onClick={() => moveWidget(id, -1)}
                         aria-label="Move metric left"
-                        className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                        className="p-1.5 rounded-full border border-md-outline-variant text-md-on-surface-variant hover:bg-md-surface-low disabled:opacity-35 cursor-pointer"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
                       </button>
@@ -1223,7 +1224,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                         disabled={actualIdx >= pinnedIds.length - 1}
                         onClick={() => moveWidget(id, 1)}
                         aria-label="Move metric right"
-                        className="p-1 rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+                        className="p-1.5 rounded-full border border-md-outline-variant text-md-on-surface-variant hover:bg-md-surface-low disabled:opacity-35 cursor-pointer"
                       >
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
@@ -1232,7 +1233,7 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
                       type="button"
                       disabled={pinnedIds.length <= 1}
                       onClick={() => togglePin(id)}
-                      className="text-xs font-medium text-red-700 dark:text-red-400 hover:underline disabled:opacity-40 cursor-pointer"
+                      className="text-xs font-medium text-md-error hover:underline disabled:opacity-40 cursor-pointer"
                     >
                       Unpin
                     </button>
@@ -1243,12 +1244,12 @@ export const PinnedMetricsGrid: React.FC<PinnedMetricsGridProps> = ({
           })}
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-500 dark:text-slate-400 space-y-2">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 text-center text-xs text-md-on-surface-variant space-y-2">
           <div>No pinned metrics match the active metric filter.</div>
           <button
             type="button"
             onClick={clearMetricFilters}
-            className="text-sky-700 dark:text-sky-400 font-medium hover:underline cursor-pointer"
+            className="text-md-primary font-medium hover:underline cursor-pointer"
           >
             Clear metric filter
           </button>

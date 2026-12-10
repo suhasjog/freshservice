@@ -9,10 +9,10 @@ interface TrendDriverLineProps {
 export const TrendDriverLine: React.FC<TrendDriverLineProps> = ({driver, className = ''}) => {
   const toneClass =
     driver.tone === 'alert'
-      ? 'text-amber-700 dark:text-amber-400'
+      ? 'text-md-warning'
       : driver.tone === 'positive'
-        ? 'text-emerald-700 dark:text-emerald-400'
-        : 'text-slate-500 dark:text-slate-400';
+        ? 'text-md-tertiary'
+        : 'text-md-on-surface-variant';
 
   return (
     <p

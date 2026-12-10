@@ -1,5 +1,5 @@
 export type TicketPriority = 'Urgent' | 'High' | 'Medium' | 'Low';
-export type TicketStatus = 'Open' | 'Pending' | 'Resolved' | 'Closed';
+export type TicketStatus = string;
 export type TicketType = 'Incident' | 'Service Request' | 'Problem' | 'Change';
 export type TicketSource = 'Portal' | 'Email' | 'Phone' | 'Slack' | 'Teams';
 export type Granularity = 'week' | 'month' | 'quarter';

@@ -62,7 +62,7 @@ export const PeriodWindowControl: React.FC<PeriodWindowControlProps> = ({
       <div
         role="group"
         aria-label={`${granularity} lookback window`}
-        className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 rounded-lg border border-slate-200/70 dark:border-slate-700/70"
+        className="inline-flex items-center gap-0.5 p-0.5 bg-md-surface-container rounded-full border border-md-outline-variant/50"
       >
         {options.map((opt) => {
           const isActive = windowSize === opt;
@@ -76,11 +76,11 @@ export const PeriodWindowControl: React.FC<PeriodWindowControlProps> = ({
                 onChangeWindowOffset(0);
               }}
               className={`${
-                compact ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1 text-xs'
-              } font-mono tabular-nums font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1 text-xs'
+              } font-mono tabular-nums font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-md-secondary-container text-md-on-secondary-container'
+                  : 'text-md-on-surface-variant hover:text-md-on-surface'
               }`}
             >
               {formatOptionLabel(opt)}
@@ -99,7 +99,7 @@ export const PeriodWindowControl: React.FC<PeriodWindowControlProps> = ({
             }
             title={`Step back to earlier ${granularity}s`}
             aria-label={`Earlier ${granularity}s`}
-            className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+            className="p-1 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface-variant hover:bg-md-surface-container disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </button>
@@ -111,7 +111,7 @@ export const PeriodWindowControl: React.FC<PeriodWindowControlProps> = ({
             }
             title={`Step forward to newer ${granularity}s`}
             aria-label={`Newer ${granularity}s`}
-            className="p-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+            className="p-1 rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface-variant hover:bg-md-surface-container disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>

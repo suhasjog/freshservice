@@ -160,12 +160,12 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
     return (
       <section
         aria-label="SLA Breaches Over Time"
-        className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6"
+        className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6"
       >
-        <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+        <h2 className="text-base font-display font-semibold text-md-on-surface">
           SLA Breaches Over Time
         </h2>
-        <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+        <div className="py-10 text-center text-xs text-md-on-surface-variant">
           No ticket records available in the active scope to plot SLA violation trends.
         </div>
       </section>
@@ -242,15 +242,15 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
   return (
     <section
       aria-label="SLA Breaches Over Time"
-      className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5"
+      className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6 space-y-5"
     >
       {/* Header & Controls */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="text-base font-display font-semibold text-md-on-surface">
             SLA Breaches Over Time
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-md-on-surface-variant mt-0.5">
             {windowSummaryLabel}
             {comparePreviousPeriod && prevOverlayNodes.length > 0
               ? ' · Dashed line overlays previous period breaches'
@@ -263,7 +263,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
             <div
               role="group"
               aria-label="SLA breaches time scale"
-              className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-lg"
+              className="inline-flex items-center gap-1 p-1 bg-md-surface-container rounded-full"
             >
               <button
                 type="button"
@@ -271,10 +271,10 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                   setViewMode('selected');
                   setHoveredIdx(null);
                 }}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   effectiveMode === 'selected'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 {activeBucket.label} ({subIntervalNoun})
@@ -285,10 +285,10 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                   setViewMode('multi');
                   setHoveredIdx(null);
                 }}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   effectiveMode === 'multi'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 Multi-{granularity.charAt(0).toUpperCase() + granularity.slice(1)} Trend
@@ -305,7 +305,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                   slaOnly: 'breached',
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#B91C1C] dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/80 hover:bg-red-100/80 dark:hover:bg-red-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-md-on-error-container bg-md-error-container border border-md-error/30 hover:brightness-95 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Filter className="w-3.5 h-3.5" />
               Inspect {summaryStats.current.breachedCount} Breached
@@ -315,20 +315,20 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
       </div>
 
       {/* Unboxed Responsiveness & Violation Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3 border-y border-slate-100 dark:border-slate-800">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 py-3 border-y border-md-outline-variant/60">
         <div>
-          <div className="text-xs text-slate-500 dark:text-slate-400">SLA Violations</div>
+          <div className="text-xs text-md-on-surface-variant">SLA Violations</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span
               className={`text-lg font-bold font-mono tabular-nums ${
                 summaryStats.current.breachedCount > 0
-                  ? 'text-[#B91C1C] dark:text-red-400'
-                  : 'text-emerald-700 dark:text-emerald-400'
+                  ? 'text-md-error'
+                  : 'text-md-tertiary'
               }`}
             >
               {summaryStats.current.breachedCount}
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-mono tabular-nums text-md-on-surface-variant">
               {summaryStats.current.urgentHighBreached} Urgent/High
             </span>
           </div>
@@ -344,21 +344,21 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
           )}
         </div>
 
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">SLA Breach Rate</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">SLA Breach Rate</div>
           <div className="mt-0.5 flex items-baseline gap-2">
             <span
               className={`text-lg font-bold font-mono tabular-nums ${
                 summaryStats.current.breachRatePct > 10
-                  ? 'text-[#B91C1C] dark:text-red-400'
+                  ? 'text-md-error'
                   : summaryStats.current.breachRatePct > 5
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-emerald-700 dark:text-emerald-400'
+                    ? 'text-md-warning'
+                    : 'text-md-tertiary'
               }`}
             >
               {summaryStats.current.breachRatePct}%
             </span>
-            <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-mono tabular-nums text-md-on-surface-variant">
               of {summaryStats.current.total} tickets
             </span>
           </div>
@@ -374,25 +374,25 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
           )}
         </div>
 
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Median First Response</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Median First Response</div>
           <div className="mt-0.5 flex items-baseline gap-2">
-            <span className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <span className="text-lg font-bold font-mono tabular-nums text-md-on-surface">
               {summaryStats.current.medianFrMin}m
             </span>
             {summaryStats.current.breachedCount > 0 && (
-              <span className="text-xs font-mono tabular-nums text-[#B91C1C] dark:text-red-400">
+              <span className="text-xs font-mono tabular-nums text-md-error">
                 {summaryStats.current.breachedFrMin}m on breached
               </span>
             )}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] text-md-on-surface-variant">
             Responsiveness baseline
           </div>
         </div>
 
-        <div className="lg:pl-4 lg:border-l lg:border-slate-200 dark:lg:border-slate-800">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Peak Violation Window</div>
+        <div className="lg:pl-4 lg:border-l lg:border-md-outline-variant/60">
+          <div className="text-xs text-md-on-surface-variant">Peak Violation Window</div>
           {summaryStats.peakPoint ? (
             <button
               type="button"
@@ -406,48 +406,48 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                   });
                 }
               }}
-              className="mt-0.5 text-sm font-semibold text-[#0B2545] dark:text-sky-300 hover:text-[#B91C1C] dark:hover:text-red-400 truncate block max-w-full text-left cursor-pointer"
+              className="mt-0.5 text-sm font-semibold text-md-primary hover:underline truncate block max-w-full text-left cursor-pointer"
             >
               {summaryStats.peakPoint.label}{' '}
-              <span className="font-mono tabular-nums text-xs text-[#B91C1C] dark:text-red-400">
+              <span className="font-mono tabular-nums text-xs text-md-error">
                 ({summaryStats.peakPoint.breachedCount} · {summaryStats.peakPoint.breachRatePct}%)
               </span>
             </button>
           ) : (
-            <div className="mt-0.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+            <div className="mt-0.5 text-sm font-semibold text-md-tertiary">
               Zero violations
             </div>
           )}
-          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] text-md-on-surface-variant">
             Target ceiling ≤ 10% breach rate
           </div>
         </div>
       </div>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-md-on-surface-variant">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-red-600 dark:bg-red-500 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-md-error inline-block" />
             Urgent / High Breaches
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 dark:bg-amber-500 inline-block" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-md-warning inline-block" />
             Medium / Low Breaches
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-0.5 bg-[#0B2545] dark:bg-sky-400 inline-block" />
+            <span className="w-4 h-0.5 bg-md-primary inline-block" />
             Breach Rate % (right axis)
           </span>
           {comparePreviousPeriod && prevOverlayNodes.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5 text-md-on-surface">
               <svg width="18" height="6" viewBox="0 0 18 6" aria-hidden="true">
                 <line
                   x1="0"
                   y1="3"
                   x2="18"
                   y2="3"
-                  className="stroke-slate-500 dark:stroke-slate-300"
+                  className="stroke-md-outline"
                   strokeWidth="1.75"
                   strokeDasharray="4 3"
                 />
@@ -456,7 +456,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
             </span>
           )}
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-xs text-md-on-surface-variant">
           {effectiveMode === 'multi'
             ? `Click any ${granularity} bar to focus period`
             : 'Click any interval bar to inspect breached tickets'}
@@ -476,14 +476,14 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                 y1={y}
                 x2={width - padRight}
                 y2={y}
-                className="stroke-slate-200 dark:stroke-slate-800"
+                className="stroke-md-outline-variant/50"
                 strokeWidth="1"
               />
               <text
                 x={padLeft - 8}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                className="fill-md-on-surface-variant text-[10px] font-mono tabular-nums"
               >
                 {countLabel}
               </text>
@@ -491,7 +491,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                 x={width - padRight + 8}
                 y={y + 4}
                 textAnchor="start"
-                className="fill-sky-800/75 dark:fill-sky-400/80 text-[10px] font-mono tabular-nums"
+                className="fill-md-primary text-[10px] font-mono tabular-nums"
               >
                 {rateLabel}%
               </text>
@@ -507,7 +507,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
               y1={yForRate(10)}
               x2={width - padRight}
               y2={yForRate(10)}
-              stroke="#DC2626"
+              stroke="var(--md-error)"
               strokeWidth="1"
               strokeDasharray="4 4"
               strokeOpacity="0.45"
@@ -516,7 +516,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
               x={width - padRight - 4}
               y={yForRate(10) - 4}
               textAnchor="end"
-              className="fill-red-600/80 dark:fill-red-400/80 text-[9px] font-mono tabular-nums"
+              className="fill-md-error text-[9px] font-mono tabular-nums"
             >
               10% breach threshold
             </text>
@@ -563,15 +563,15 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                 y={padTop}
                 width={Math.max(8, stepX - 3)}
                 height={plotH}
-                rx={4}
+                rx={6}
                 className={
                   isSelected
-                    ? 'fill-sky-100 dark:fill-sky-900/45'
+                    ? 'fill-md-secondary-container'
                     : isHovered
-                      ? 'fill-slate-100 dark:fill-slate-800/70'
+                      ? 'fill-md-surface-container'
                       : 'fill-transparent'
                 }
-                opacity={isSelected ? 0.65 : isHovered ? 0.85 : 0}
+                opacity={isSelected ? 0.55 : isHovered ? 0.85 : 0}
               />
 
               {p.breachedCount === 0 ? (
@@ -581,7 +581,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                   width={barWidth}
                   height={2}
                   rx={1}
-                  className="fill-slate-200 dark:fill-slate-700"
+                  className="fill-md-outline-variant"
                 />
               ) : (
                 <>
@@ -591,8 +591,8 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                       y={uhY}
                       width={barWidth}
                       height={Math.max(2, uhHeight)}
-                      rx={p.mediumLowBreaches === 0 ? 2 : 0}
-                      className="fill-red-600 dark:fill-red-500"
+                      rx={p.mediumLowBreaches === 0 ? 3 : 0}
+                      className="fill-md-error"
                       opacity={isSelected || isHovered || !selectedPeriodKey ? 0.96 : 0.82}
                     />
                   )}
@@ -602,8 +602,8 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                       y={mlY}
                       width={barWidth}
                       height={Math.max(2, mlHeight)}
-                      rx={2}
-                      className="fill-amber-500 dark:fill-amber-400"
+                      rx={3}
+                      className="fill-md-warning"
                       opacity={isSelected || isHovered || !selectedPeriodKey ? 0.94 : 0.8}
                     />
                   )}
@@ -612,7 +612,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                       x={centerX}
                       y={Math.max(padTop + 9, padTop + plotH - totalBarHeight - 4)}
                       textAnchor="middle"
-                      className="fill-slate-600 dark:fill-slate-300 text-[9px] font-mono tabular-nums pointer-events-none"
+                      className="fill-md-on-surface-variant text-[9px] font-mono tabular-nums pointer-events-none"
                     >
                       {p.breachedCount}
                     </text>
@@ -627,8 +627,8 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                   textAnchor="middle"
                   className={`text-[10px] font-mono tabular-nums ${
                     isSelected
-                      ? 'fill-sky-800 dark:fill-sky-300 font-semibold'
-                      : 'fill-slate-500 dark:fill-slate-400'
+                      ? 'fill-md-primary font-semibold'
+                      : 'fill-md-on-surface-variant'
                   }`}
                 >
                   {p.shortLabel}
@@ -642,7 +642,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
         {primaryPoints.length > 1 && (
           <polyline
             fill="none"
-            className="stroke-[#0B2545] dark:stroke-sky-400 pointer-events-none"
+            className="stroke-md-primary pointer-events-none"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -661,10 +661,8 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
               cx={cx}
               cy={cy}
               r={isSelected || i === hoveredIdx ? 4.2 : 2.6}
-              className={`stroke-white dark:stroke-[#0F1B2E] pointer-events-none ${
-                p.breachRatePct > 10
-                  ? 'fill-red-600 dark:fill-red-400'
-                  : 'fill-[#0B2545] dark:fill-sky-400'
+              className={`stroke-md-surface-lowest pointer-events-none ${
+                p.breachRatePct > 10 ? 'fill-md-error' : 'fill-md-primary'
               }`}
               strokeWidth="1.5"
             />
@@ -677,7 +675,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
             {prevOverlayNodes.length > 1 && (
               <polyline
                 fill="none"
-                className="stroke-slate-500 dark:stroke-slate-300"
+                className="stroke-md-outline"
                 strokeWidth="1.75"
                 strokeDasharray="5 4"
                 strokeLinecap="round"
@@ -691,7 +689,7 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                 cx={n.cx}
                 cy={n.yCount}
                 r={n.idx === hoveredIdx ? 3.8 : 2.4}
-                className="fill-white dark:fill-[#0F1B2E] stroke-slate-500 dark:stroke-slate-300"
+                className="fill-md-surface-lowest stroke-md-outline"
                 strokeWidth="1.4"
               />
             ))}
@@ -701,15 +699,15 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
 
       {/* Interactive Interval Detail Bar */}
       {hovered && (
-        <div className="px-3 py-2 bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-700 text-slate-100 rounded-lg text-xs space-y-1">
+        <div className="px-4 py-2.5 bg-md-tooltip-bg border border-md-tooltip-border text-md-tooltip-fg rounded-2xl text-xs space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="font-medium">
               {hovered.label}{' '}
-              <span className="text-slate-400 font-normal">({hovered.rangeLabel})</span>
+              <span className="text-md-tooltip-fg/70 font-normal">({hovered.rangeLabel})</span>
             </div>
             <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
               <span>Tickets: {hovered.totalTickets}</span>
-              <span className={hovered.breachedCount > 0 ? 'text-red-300 font-semibold' : ''}>
+              <span className={hovered.breachedCount > 0 ? 'text-md-tooltip-danger font-semibold' : ''}>
                 Breaches: {hovered.breachedCount} ({hovered.urgentHighBreaches} U/H,{' '}
                 {hovered.mediumLowBreaches} M/L)
               </span>
@@ -718,8 +716,8 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
             </div>
           </div>
           {hoveredPrev && (
-            <div className="text-[11px] pt-1 border-t border-slate-700/80 flex flex-wrap items-center justify-between gap-3 text-slate-300">
-              <span className="font-medium text-sky-300">
+            <div className="text-xs pt-1.5 border-t border-md-tooltip-border flex flex-wrap items-center justify-between gap-3 text-md-tooltip-fg/85">
+              <span className="font-medium text-md-tooltip-info">
                 vs Previous ({hoveredPrev.label})
               </span>
               <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
@@ -732,14 +730,14 @@ export const SlaBreachesOverTimeChart: React.FC<SlaBreachesOverTimeChartProps> =
                     <>
                       <span>
                         Prev Breaches: {hoveredPrev.breachedCount} (
-                        <span className={diff <= 0 ? 'text-emerald-300' : 'text-red-300'}>
+                        <span className={diff <= 0 ? 'text-md-tooltip-positive' : 'text-md-tooltip-danger'}>
                           {diff >= 0 ? `+${diff}` : diff}
                         </span>
                         )
                       </span>
                       <span>
                         Prev Rate: {hoveredPrev.breachRatePct}% (
-                        <span className={rateDiff <= 0 ? 'text-emerald-300' : 'text-red-300'}>
+                        <span className={rateDiff <= 0 ? 'text-md-tooltip-positive' : 'text-md-tooltip-danger'}>
                           {rateDiff >= 0 ? `+${rateDiff}` : rateDiff} pts
                         </span>
                         )

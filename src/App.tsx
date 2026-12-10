@@ -1,15 +1,24 @@
-import {Fragment, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   BarChart3,
+  Briefcase,
   ChevronRight,
   Download,
   Home,
+  LayoutDashboard,
+  LayoutGrid,
+  Menu,
   Moon,
+  Search,
   Settings,
   Shield,
   Sun,
+  TrendingUp,
   Upload,
+  Users,
+  X,
 } from 'lucide-react';
 import type {AppSettings, DataSourceMeta, Granularity, TicketRecord} from './types/ticket';
 import {buildPeriodBuckets} from './utils/analytics';
@@ -19,6 +28,7 @@ import {
   normalizeFreshserviceHost,
 } from './utils/freshserviceUrl';
 import {generateSampleFreshserviceTickets} from './utils/sampleData';
+import {compareTicketStatuses} from './utils/ticketStatus';
 import {AgentWorkloadView} from './components/views/AgentWorkloadView';
 import {CustomChartBuilderModal} from './components/views/CustomChartBuilderModal';
 import {DataImportModal} from './components/views/DataImportModal';
@@ -29,6 +39,7 @@ import {
 import {OverviewView} from './components/views/OverviewView';
 import {ResolutionForecastView} from './components/views/ResolutionForecastView';
 import {SettingsModal} from './components/views/SettingsModal';
+import {SimpleDashboardView} from './components/views/SimpleDashboardView';
 import {TicketDetailDrawer} from './components/views/TicketDetailDrawer';
 import {
   ExcelMultiSelectFilter,
@@ -39,7 +50,21 @@ import {
   TicketExplorerView,
 } from './components/views/TicketExplorerView';
 
-type ActiveTab = 'overview' | 'executive' | 'workload' | 'forecast' | 'explorer';
+type ActiveTab = 'overview' | 'simple' | 'executive' | 'workload' | 'forecast' | 'explorer';
+
+interface DrilldownOrigin {
+  tab: ActiveTab;
+  label: string;
+  granularity: Granularity;
+  selectedPeriodKey: string | null;
+  groupFilters: string[] | null;
+  agentFilters: string[] | null;
+  priorityFilters: string[] | null;
+  statusFilters: string[] | null;
+  categoryFilters: string[] | null;
+  typeFilters: string[] | null;
+  scrollY: number;
+}
 
 const DEFAULT_EXPLORER_FILTERS: ExplorerFilterState = {
   search: '',
@@ -126,7 +151,11 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
-  const [granularity, setGranularity] = useState<Granularity>('week');
+  const [lastDashboardTab, setLastDashboardTab] = useState<ActiveTab>('overview');
+  const [drilldownOrigin, setDrilldownOrigin] = useState<DrilldownOrigin | null>(null);
+  const drilldownOriginRef = useRef<DrilldownOrigin | null>(null);
+  drilldownOriginRef.current = drilldownOrigin;
+  const [granularity, setGranularity] = useState<Granularity>('month');
   const [groupFilters, setGroupFilters] = useState<string[] | null>(null);
   const [agentFilters, setAgentFilters] = useState<string[] | null>(null);
   const [priorityFilters, setPriorityFilters] = useState<string[] | null>(null);
@@ -226,7 +255,6 @@ export default function App() {
 
   const facetOptions = useMemo(() => {
     const PRIORITY_ORDER = ['Urgent', 'High', 'Medium', 'Low'];
-    const STATUS_ORDER = ['Open', 'Pending', 'Resolved', 'Closed'];
 
     const buildFor = (excludeKey: GlobalFacetKey): MultiSelectOption[] => {
       const counts = new Map<string, number>();
@@ -268,7 +296,7 @@ export default function App() {
             );
           }
           if (excludeKey === 'status') {
-            return (STATUS_ORDER.indexOf(a.value) >>> 0) - (STATUS_ORDER.indexOf(b.value) >>> 0);
+            return compareTicketStatuses(a.value, b.value);
           }
           return a.value.localeCompare(b.value);
         });
@@ -366,8 +394,78 @@ export default function App() {
     setSelectedPeriodKey(null);
   };
 
+  const navItems: Array<{id: ActiveTab; label: string; icon: typeof LayoutDashboard}> = [
+    {id: 'overview', label: 'Overview', icon: LayoutDashboard},
+    {id: 'simple', label: 'Simple View', icon: LayoutGrid},
+    {id: 'executive', label: 'Executive Dashboard', icon: Briefcase},
+    {id: 'workload', label: 'Agent Workload', icon: Users},
+    {id: 'forecast', label: 'Resolution & Forecast', icon: TrendingUp},
+    {id: 'explorer', label: 'Ticket Explorer', icon: Search},
+  ];
+
+  const restoreFromDrilldownOrigin = useCallback((origin: DrilldownOrigin) => {
+    setGranularity(origin.granularity);
+    setSelectedPeriodKey(origin.selectedPeriodKey);
+    setGroupFilters(origin.groupFilters);
+    setAgentFilters(origin.agentFilters);
+    setPriorityFilters(origin.priorityFilters);
+    setStatusFilters(origin.statusFilters);
+    setCategoryFilters(origin.categoryFilters);
+    setTypeFilters(origin.typeFilters);
+    setExplorerFilters(DEFAULT_EXPLORER_FILTERS);
+    setActiveTab(origin.tab);
+    setLastDashboardTab(origin.tab);
+    setDrilldownOrigin(null);
+    requestAnimationFrame(() => {
+      window.scrollTo({top: origin.scrollY, behavior: 'auto'});
+    });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = (e: PopStateEvent) => {
+      const origin = drilldownOriginRef.current;
+      if (origin && (!e.state || !e.state.freshopsDrilldown)) {
+        restoreFromDrilldownOrigin(origin);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [restoreFromDrilldownOrigin]);
+
+  const enterExplorerWithOrigin = (sourceTab: ActiveTab) => {
+    if (sourceTab !== 'explorer') {
+      const originLabel = navItems.find((n) => n.id === sourceTab)?.label ?? 'Overview';
+      const origin: DrilldownOrigin = {
+        tab: sourceTab,
+        label: originLabel,
+        granularity,
+        selectedPeriodKey,
+        groupFilters,
+        agentFilters,
+        priorityFilters,
+        statusFilters,
+        categoryFilters,
+        typeFilters,
+        scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
+      };
+      setDrilldownOrigin(origin);
+      setLastDashboardTab(sourceTab);
+      try {
+        window.history.pushState({freshopsDrilldown: true, originTab: sourceTab}, '');
+      } catch {
+        // Ignore history restrictions inside sandboxed frames
+      }
+    }
+    setActiveTab('explorer');
+    requestAnimationFrame(() => {
+      window.scrollTo({top: 0, behavior: 'auto'});
+    });
+  };
+
   const handleDrillToExplorer = (patch: ExecutiveDrilldownPatch) => {
-    if (activeTab === 'executive') {
+    const sourceTab = activeTab;
+    enterExplorerWithOrigin(sourceTab);
+    if (sourceTab === 'executive') {
       resetGlobalFilters();
     }
     setExplorerFilters({
@@ -385,15 +483,24 @@ export default function App() {
       type: patch.type ?? 'All',
       slaOnly: patch.slaOnly ?? 'all',
     });
-    setActiveTab('explorer');
   };
 
   const handleJumpToExplorerAgent = (agent: string) => {
+    enterExplorerWithOrigin(activeTab);
     setExplorerFilters({
       ...DEFAULT_EXPLORER_FILTERS,
       agent,
     });
-    setActiveTab('explorer');
+  };
+
+  const handleNavigateBackFromExplorer = () => {
+    if (drilldownOrigin) {
+      restoreFromDrilldownOrigin(drilldownOrigin);
+      return;
+    }
+    const targetTab = lastDashboardTab !== 'explorer' ? lastDashboardTab : 'overview';
+    setExplorerFilters(DEFAULT_EXPLORER_FILTERS);
+    setActiveTab(targetTab);
   };
 
   const handleLoadTickets = (nextTickets: TicketRecord[], meta: DataSourceMeta) => {
@@ -401,6 +508,7 @@ export default function App() {
     setSourceMeta(meta);
     resetGlobalFilters();
     setExplorerFilters(DEFAULT_EXPLORER_FILTERS);
+    setDrilldownOrigin(null);
   };
 
   const handleExportFilteredCsv = () => {
@@ -417,6 +525,8 @@ export default function App() {
 
   const handleReturnToRoot = () => {
     setActiveTab('overview');
+    setLastDashboardTab('overview');
+    setDrilldownOrigin(null);
     resetGlobalFilters();
     setExplorerFilters(DEFAULT_EXPLORER_FILTERS);
   };
@@ -428,22 +538,21 @@ export default function App() {
     }
   };
 
-  const navItems: Array<{id: ActiveTab; label: string}> = [
-    {id: 'overview', label: 'Overview'},
-    {id: 'executive', label: 'Executive Dashboard'},
-    {id: 'workload', label: 'Agent Workload'},
-    {id: 'forecast', label: 'Resolution & Forecast'},
-    {id: 'explorer', label: 'Ticket Explorer'},
-  ];
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState<boolean>(false);
 
   const currentViewLabel = navItems.find((n) => n.id === activeTab)?.label ?? 'Overview';
+  const explorerBackLabel =
+    drilldownOrigin?.label ??
+    (lastDashboardTab !== 'explorer'
+      ? navItems.find((n) => n.id === lastDashboardTab)?.label ?? 'Overview'
+      : 'Overview');
 
   const breadcrumbDetails = useMemo(() => {
     const details: string[] = [];
     if (effectiveHasFilters) {
       details.push(activeScopeLabel);
     }
-    if (activeTab === 'overview' && selectedPeriodKey) {
+    if ((activeTab === 'overview' || activeTab === 'simple') && selectedPeriodKey) {
       const periodLabel =
         periodBuckets.find((b) => b.key === selectedPeriodKey)?.label || selectedPeriodKey;
       details.push(periodLabel);
@@ -496,124 +605,44 @@ export default function App() {
     explorerFilters,
   ]);
 
+  const handleSelectTab = (tab: ActiveTab) => {
+    if (tab !== 'explorer') {
+      setLastDashboardTab(tab);
+      setDrilldownOrigin(null);
+    } else if (activeTab !== 'explorer') {
+      setLastDashboardTab(activeTab);
+      setDrilldownOrigin(null);
+    }
+    setActiveTab(tab);
+    setIsMobileNavOpen(false);
+  };
+
   return (
-    <div className="min-h-screen bg-[#F3F5F8] dark:bg-[#09111E] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
-      {/* Con Fire Crimson & Gold Top Civic Bar */}
-      <div className="h-1 bg-[#B91C1C] border-b border-[#D97706]/70" aria-hidden="true" />
-
-      {/* Top Bar Contract: Deep Con Fire Navy Header with 3 zones separated by gap-8 */}
-      <header className="bg-[#0B2545] dark:bg-[#071932] text-white border-b border-[#1D3E6E] sticky top-0 z-30 shadow-xs">
-        <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single text element wordmark */}
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className="text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            FreshOps Analytics
-          </button>
-
-          {/* Zone 2: 4 concise single-line text navigation links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`py-5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? 'border-[#F59E0B] text-white font-semibold'
-                      : 'border-transparent text-slate-300 hover:text-white hover:border-slate-400/60'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Zone 3: Theme Toggle, Settings & Primary Import/Sync action */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border bg-[#13315C] border-white/15 text-slate-100 hover:bg-[#1B427A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-sky-200" />
-              )}
-              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              aria-label="Open analytics settings"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isCriticalVolumeExceeded
-                  ? 'bg-[#B91C1C]/25 border-[#FCA5A5]/60 text-white hover:bg-[#B91C1C]/40'
-                  : 'bg-[#13315C] border-white/15 text-slate-100 hover:bg-[#1B427A]'
-              }`}
-            >
-              <Settings className="w-3.5 h-3.5 text-[#FBBF24]" />
-              <span>Settings</span>
-              {isCriticalVolumeExceeded && (
-                <AlertTriangle className="w-3.5 h-3.5 text-[#FCA5A5]" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsImportOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#B91C1C] hover:bg-[#991B1B] border border-[#DC2626]/60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Import / Sync
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Nav Fallback */}
-        <div className="md:hidden border-t border-[#1D3E6E] px-4 py-2 flex items-center gap-2 overflow-x-auto bg-[#091E3A]">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === item.id
-                  ? 'bg-[#B91C1C] text-white'
-                  : 'text-slate-300 hover:bg-[#13315C] hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      {/* Contra Costa County Fire Protection District Civic Operations Banner */}
-      <section
-        aria-label="Contra Costa County Fire Protection District Operations Banner"
-        className="relative bg-[#0B2545] text-white border-b-2 border-[#B91C1C] overflow-hidden"
-      >
-        <img
-          src="/src/assets/images/cccfpd_hero_banner_1795458863222.jpg"
-          alt="Contra Costa County Fire Protection District station bay and fire apparatus"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-45"
-        />
+    <div className="min-h-screen bg-md-bg text-md-on-surface flex transition-colors">
+      {/* Mobile Drawer Scrim */}
+      {isMobileNavOpen && (
         <div
-          className="absolute inset-0 bg-gradient-to-r from-[#0B2545]/95 via-[#0B2545]/84 to-[#13315C]/65"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          onClick={() => setIsMobileNavOpen(false)}
           aria-hidden="true"
         />
-        <div className="relative max-w-[1440px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#F59E0B]/60 bg-[#0B2545] shrink-0 flex items-center justify-center">
+      )}
+
+      {/* Material Design 3 Persistent Navigation Drawer */}
+      <aside
+        aria-label="Primary Workspace Navigation"
+        className={`fixed inset-y-0 left-0 z-50 w-[264px] bg-md-surface-low border-r border-md-outline-variant/60 flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 shrink-0 ${
+          isMobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
+        {/* Drawer Brand Header */}
+        <div className="px-4 h-16 flex items-center justify-between gap-2 border-b border-md-outline-variant/50 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleSelectTab('overview')}
+            className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+          >
+            <div className="w-9 h-9 rounded-xl overflow-hidden border border-md-outline-variant bg-md-primary-container shrink-0 flex items-center justify-center">
               <img
                 src="/src/assets/images/cccfpd_shield_emblem_1795458862781.jpg"
                 alt="Contra Costa County Fire Protection District Shield Emblem"
@@ -623,457 +652,633 @@ export default function App() {
                   e.currentTarget.style.display = 'none';
                 }}
               />
-              <Shield className="w-5 h-5 text-[#F59E0B] sr-only" />
+              <Shield className="w-4 h-4 text-md-on-primary-container sr-only" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-display font-bold tracking-tight text-white truncate">
-                Contra Costa County Fire Protection District
-              </h1>
-              <p className="text-xs text-slate-200 truncate">
-                IT Service Desk Operations · Freshservice Ticketing Analytics &amp; Resource Planning
-              </p>
+              <span className="block text-sm lg:text-base font-display font-bold tracking-tight text-md-on-surface truncate group-hover:text-md-primary transition-colors">
+                FreshOps Analytics
+              </span>
+              <span className="block text-xs text-md-on-surface-variant truncate">
+                CCCFPD Service Desk
+              </span>
             </div>
-          </div>
+          </button>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-200">
-            <span>{sourceMeta.label}</span>
-            <span aria-hidden="true" className="text-slate-400">
-              ·
-            </span>
-            <span
-              className={`font-mono tabular-nums font-semibold ${
-                isCriticalVolumeExceeded ? 'text-[#FCA5A5]' : 'text-[#FCD34D]'
-              }`}
-            >
-              {effectiveTickets.length} active scope tickets
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsMobileNavOpen(false)}
+            aria-label="Close navigation menu"
+            className="lg:hidden p-1.5 rounded-full text-md-on-surface-variant hover:bg-md-surface-container cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-      </section>
 
-      {/* Workspace Sub-Toolbar (Data context & Global Ticket Filters) */}
-      <div className="bg-[#EDF1F6] dark:bg-[#0D182A] border-b border-slate-300/80 dark:border-slate-800">
-        <div className="max-w-[1440px] mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-            <span className="font-semibold text-[#0B2545] dark:text-sky-300">
-              Service Desk Portal
-            </span>
-            <span aria-hidden="true">/</span>
-            <span className="dark:text-slate-300">
-              {navItems.find((n) => n.id === activeTab)?.label}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span
-              className={`inline-flex items-center gap-1 font-mono tabular-nums ${
-                isCriticalVolumeExceeded
-                  ? 'text-red-700 dark:text-red-400 font-semibold'
-                  : 'text-slate-700 dark:text-slate-300'
-              }`}
-              title={
-                isCriticalVolumeExceeded
-                  ? `Exceeds critical volume threshold of ${appSettings.criticalVolumeThreshold} tickets`
-                  : undefined
-              }
-            >
-              {isCriticalVolumeExceeded && (
-                <AlertTriangle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-              )}
-              {effectiveHasFilters
-                ? `${effectiveTickets.length} of ${tickets.length} tickets`
-                : `${effectiveTickets.length} tickets`}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {!isExecutiveTab && (
-              <>
-                <ExcelMultiSelectFilter
-                  label="Group"
-                  allLabel="All Groups"
-                  pluralLabel="Groups"
-                  options={facetOptions.group}
-                  selectedValues={groupFilters}
-                  onChange={(next) => {
-                    setGroupFilters(next);
-                    setSelectedPeriodKey(null);
-                  }}
-                />
-
-                <ExcelMultiSelectFilter
-                  label="Agent"
-                  allLabel="All Agents"
-                  pluralLabel="Agents"
-                  options={facetOptions.agent}
-                  selectedValues={agentFilters}
-                  onChange={(next) => {
-                    setAgentFilters(next);
-                    setSelectedPeriodKey(null);
-                  }}
-                />
-
-                <ExcelMultiSelectFilter
-                  label="Priority"
-                  allLabel="All Priorities"
-                  pluralLabel="Priorities"
-                  options={facetOptions.priority}
-                  selectedValues={priorityFilters}
-                  onChange={(next) => {
-                    setPriorityFilters(next);
-                    setSelectedPeriodKey(null);
-                  }}
-                />
-
-                <ExcelMultiSelectFilter
-                  label="Status"
-                  allLabel="All Statuses"
-                  pluralLabel="Statuses"
-                  options={facetOptions.status}
-                  selectedValues={statusFilters}
-                  onChange={(next) => {
-                    setStatusFilters(next);
-                    setSelectedPeriodKey(null);
-                  }}
-                />
-
-                <ExcelMultiSelectFilter
-                  label="Category"
-                  allLabel="All Categories"
-                  pluralLabel="Categories"
-                  options={facetOptions.category}
-                  selectedValues={categoryFilters}
-                  onChange={(next) => {
-                    setCategoryFilters(next);
-                    setSelectedPeriodKey(null);
-                  }}
-                  alignRight
-                />
-
-                <ExcelMultiSelectFilter
-                  label="Type"
-                  allLabel="All Types"
-                  pluralLabel="Types"
-                  options={facetOptions.type}
-                  selectedValues={typeFilters}
-                  onChange={(next) => {
-                    setTypeFilters(next);
-                    setSelectedPeriodKey(null);
-                  }}
-                  alignRight
-                />
-
-                {hasGlobalFilters && (
-                  <button
-                    type="button"
-                    onClick={resetGlobalFilters}
-                    className="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Reset
-                  </button>
-                )}
-              </>
-            )}
-
-            <button
-              type="button"
-              disabled={effectiveTickets.length === 0}
-              onClick={handleExportFilteredCsv}
-              title={`Export ${effectiveTickets.length} tickets to CSV`}
-              aria-label={`Export ${effectiveTickets.length} tickets as CSV`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
-
-            <button
-              type="button"
-              disabled={effectiveTickets.length === 0}
-              onClick={() =>
-                setChartBuilderState({
-                  isOpen: true,
-                  tickets: effectiveTickets,
-                  label: effectiveScopeLabel,
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0B2545] dark:bg-sky-600 text-white hover:bg-[#13315C] dark:hover:bg-sky-500 rounded-lg transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
-            >
-              <BarChart3 className="w-3.5 h-3.5" />
-              Create Chart
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content Viewport */}
-      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-6">
-        {/* Breadcrumb Navigation Trail */}
-        <nav
-          aria-label="Breadcrumb"
-          className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400"
-        >
-          <ol className="flex flex-wrap items-center gap-1.5">
-            <li>
+        {/* M3 Drawer Destination List */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          <p className="px-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-md-on-surface-variant">
+            Workspaces
+          </p>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
               <button
+                key={item.id}
                 type="button"
-                onClick={handleReturnToRoot}
-                className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  activeTab === 'overview' && breadcrumbDetails.length === 0
-                    ? 'font-semibold text-slate-900 dark:text-slate-100'
-                    : 'font-medium text-slate-600 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-400'
+                onClick={() => handleSelectTab(item.id)}
+                className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-full text-sm xl:text-[15px] transition-colors cursor-pointer ${
+                  isActive
+                    ? 'bg-md-secondary-container text-md-on-secondary-container font-semibold'
+                    : 'text-md-on-surface-variant font-medium hover:bg-md-surface-container hover:text-md-on-surface'
                 }`}
               >
-                <Home className="w-3.5 h-3.5" />
-                <span>Dashboard</span>
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 ${
+                    isActive ? 'text-md-on-secondary-container' : 'text-md-on-surface-variant'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
               </button>
-            </li>
-            <li aria-hidden="true" className="text-slate-400 dark:text-slate-600">
-              <ChevronRight className="w-3.5 h-3.5" />
-            </li>
-            <li>
-              {breadcrumbDetails.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={handleClearCurrentSubContext}
-                  className="font-medium text-slate-600 dark:text-slate-400 hover:text-sky-700 dark:hover:text-sky-400 transition-colors cursor-pointer"
-                >
-                  {currentViewLabel}
-                </button>
-              ) : (
-                <span className="font-semibold text-slate-900 dark:text-slate-100" aria-current="page">
-                  {currentViewLabel}
-                </span>
-              )}
-            </li>
-            {breadcrumbDetails.map((detail, idx) => {
-              const isLast = idx === breadcrumbDetails.length - 1;
-              return (
-                <Fragment key={detail}>
-                  <li aria-hidden="true" className="text-slate-400 dark:text-slate-600">
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </li>
-                  <li>
-                    <span
-                      className={
-                        isLast
-                          ? 'font-semibold text-slate-900 dark:text-slate-100'
-                          : 'text-slate-600 dark:text-slate-400'
-                      }
-                      aria-current={isLast ? 'page' : undefined}
-                    >
-                      {detail}
-                    </span>
-                  </li>
-                </Fragment>
-              );
-            })}
-          </ol>
-
-          {(activeTab !== 'overview' || breadcrumbDetails.length > 0) && (
-            <button
-              type="button"
-              onClick={handleReturnToRoot}
-              className="text-xs font-medium text-[#0B2545] dark:text-sky-400 hover:text-[#B91C1C] dark:hover:text-red-400 transition-colors cursor-pointer"
-            >
-              Back to Root Dashboard
-            </button>
-          )}
+            );
+          })}
         </nav>
 
-        {/* Critical Incoming Volume Threshold Alert Banner */}
-        {isCriticalVolumeExceeded && (
-          <div
-            role="alert"
-            className="mb-5 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800/80 text-red-950 dark:text-red-100 flex flex-wrap items-center justify-between gap-3"
+        {/* Drawer Data Source & Quick Utilities */}
+        <div className="p-3 border-t border-md-outline-variant/50 space-y-2.5 shrink-0">
+          <div className="rounded-2xl bg-md-surface-container px-3.5 py-3 space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-md-on-surface-variant">
+                Dataset Scope
+              </span>
+              <span
+                className={`font-mono tabular-nums text-xs font-semibold ${
+                  isCriticalVolumeExceeded ? 'text-md-error' : 'text-md-primary'
+                }`}
+              >
+                {effectiveTickets.length} tickets
+              </span>
+            </div>
+            <p className="text-xs font-medium text-md-on-surface truncate" title={sourceMeta.label}>
+              {sourceMeta.label}
+            </p>
+            <p className="text-xs text-md-on-surface-variant truncate">
+              Contra Costa County Fire
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsImportOpen(true);
+              setIsMobileNavOpen(false);
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold bg-md-primary text-md-on-primary hover:brightness-110 rounded-full transition-all cursor-pointer shadow-xs"
           >
-            <div className="flex items-start sm:items-center gap-2.5 text-xs">
-              <AlertTriangle className="w-4 h-4 text-[#B91C1C] dark:text-red-400 shrink-0 mt-0.5 sm:mt-0" />
-              <div>
-                <span className="font-semibold text-[#991B1B] dark:text-red-300">
-                  Critical Incoming Volume Alert:
-                </span>{' '}
-                <span>
-                  Current filtered view ({effectiveScopeLabel}) contains{' '}
-                  <strong className="font-mono tabular-nums">{effectiveTickets.length}</strong>{' '}
-                  tickets, exceeding your configured limit of{' '}
-                  <strong className="font-mono tabular-nums">
-                    {appSettings.criticalVolumeThreshold}
-                  </strong>{' '}
-                  by{' '}
-                  <strong className="font-mono tabular-nums">+{criticalVolumeExcess}</strong>{' '}
-                  (
-                  {Math.round(
-                    (criticalVolumeExcess / appSettings.criticalVolumeThreshold) * 100
-                  )}
-                  %).
-                </span>
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import / Sync Data</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Material 3 Top App Bar */}
+        <header className="bg-md-surface-low/95 backdrop-blur-sm border-b border-md-outline-variant/60 sticky top-0 z-30">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setIsMobileNavOpen(true)}
+                aria-label="Open navigation menu"
+                className="lg:hidden p-2 -ml-1 rounded-full text-md-on-surface hover:bg-md-surface-container cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-base sm:text-lg lg:text-xl font-display font-bold tracking-tight text-md-on-surface truncate">
+                  {currentViewLabel}
+                </h1>
+                <p className="text-xs lg:text-sm text-md-on-surface-variant truncate hidden sm:block">
+                  Contra Costa County Fire Protection District · IT Service Desk Operations
+                </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                className="px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 hover:bg-red-100/70 dark:hover:bg-red-900/50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-container transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Adjust Threshold
+                {theme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5 text-md-warning" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5 text-md-primary" />
+                )}
+                <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
               </button>
-              {activeTab !== 'explorer' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('explorer')}
-                  className="px-2.5 py-1.5 text-xs font-medium bg-[#B91C1C] text-white hover:bg-[#991B1B] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  Inspect Tickets
-                </button>
-              )}
+
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                aria-label="Open analytics settings"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isCriticalVolumeExceeded
+                    ? 'bg-md-error-container border-md-error/40 text-md-on-error-container hover:brightness-95'
+                    : 'bg-md-surface-lowest border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5 text-md-primary" />
+                <span className="hidden sm:inline">Settings</span>
+                {isCriticalVolumeExceeded && (
+                  <AlertTriangle className="w-3.5 h-3.5 text-md-error" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-md-primary text-md-on-primary hover:brightness-110 rounded-full transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import / Sync</span>
+              </button>
             </div>
           </div>
-        )}
+        </header>
 
-        {activeTab === 'overview' && (
-          <OverviewView
-            tickets={scopedTickets}
-            buckets={periodBuckets}
-            granularity={granularity}
-            activeScopeLabel={activeScopeLabel}
-            isInitialSyncing={isInitialSyncing}
-            anomalyDetectionEnabled={appSettings.anomalyDetectionEnabled}
-            anomalySensitivity={appSettings.anomalySensitivity}
-            criticalVolumeExceeded={isCriticalVolumeExceeded}
-            criticalVolumeThreshold={appSettings.criticalVolumeThreshold}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            onChangeGranularity={handleChangeGranularity}
-            selectedPeriodKey={selectedPeriodKey}
-            onSelectPeriodKey={setSelectedPeriodKey}
-            onDrillToExplorer={handleDrillToExplorer}
-          />
-        )}
+        {/* Material 3 Tonal Filter Bar */}
+        <div className="bg-md-surface-low/65 border-b border-md-outline-variant/60">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-md-on-surface-variant">
+              <span className="font-semibold text-md-primary">Scope</span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={`inline-flex items-center gap-1 font-mono tabular-nums ${
+                  isCriticalVolumeExceeded
+                    ? 'text-md-error font-semibold'
+                    : 'text-md-on-surface font-medium'
+                }`}
+                title={
+                  isCriticalVolumeExceeded
+                    ? `Exceeds critical volume threshold of ${appSettings.criticalVolumeThreshold} tickets`
+                    : undefined
+                }
+              >
+                {isCriticalVolumeExceeded && (
+                  <AlertTriangle className="w-3.5 h-3.5 text-md-error" />
+                )}
+                {effectiveHasFilters
+                  ? `${effectiveTickets.length} of ${tickets.length} tickets`
+                  : `${effectiveTickets.length} tickets`}
+              </span>
+            </div>
 
-        {activeTab === 'executive' && (
-          <ExecutiveDashboardView
-            tickets={tickets}
-            activeScopeLabel="Organization-Wide"
-            onInspectTicket={setInspectedTicket}
-            onDrillToExplorer={handleDrillToExplorer}
-          />
-        )}
+            <div className="flex flex-wrap items-center gap-2">
+              {!isExecutiveTab && (
+                <>
+                  <ExcelMultiSelectFilter
+                    label="Group"
+                    allLabel="All Groups"
+                    pluralLabel="Groups"
+                    options={facetOptions.group}
+                    selectedValues={groupFilters}
+                    onChange={(next) => {
+                      setGroupFilters(next);
+                      setSelectedPeriodKey(null);
+                    }}
+                  />
 
-        {activeTab === 'workload' && (
-          <AgentWorkloadView
-            tickets={scopedTickets}
-            freshserviceDomain={
-              sourceMeta.domain ||
-              serverFreshserviceDomain ||
-              normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
-              DEFAULT_FRESHSERVICE_DOMAIN
-            }
-            onInspectTicket={setInspectedTicket}
-            onJumpToExplorerAgent={handleJumpToExplorerAgent}
-          />
-        )}
+                  <ExcelMultiSelectFilter
+                    label="Agent"
+                    allLabel="All Agents"
+                    pluralLabel="Agents"
+                    options={facetOptions.agent}
+                    selectedValues={agentFilters}
+                    onChange={(next) => {
+                      setAgentFilters(next);
+                      setSelectedPeriodKey(null);
+                    }}
+                  />
 
-        {activeTab === 'forecast' && (
-          <ResolutionForecastView
-            tickets={scopedTickets}
-            weeklyBuckets={weeklyBuckets}
-            freshserviceDomain={
-              sourceMeta.domain ||
-              serverFreshserviceDomain ||
-              normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
-              DEFAULT_FRESHSERVICE_DOMAIN
-            }
-            onInspectTicket={setInspectedTicket}
-          />
-        )}
+                  <ExcelMultiSelectFilter
+                    label="Priority"
+                    allLabel="All Priorities"
+                    pluralLabel="Priorities"
+                    options={facetOptions.priority}
+                    selectedValues={priorityFilters}
+                    onChange={(next) => {
+                      setPriorityFilters(next);
+                      setSelectedPeriodKey(null);
+                    }}
+                  />
 
-        {activeTab === 'explorer' && (
-          <TicketExplorerView
-            tickets={scopedTickets}
-            granularity={granularity}
-            filters={explorerFilters}
-            freshserviceDomain={
-              sourceMeta.domain ||
-              serverFreshserviceDomain ||
-              normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
-              DEFAULT_FRESHSERVICE_DOMAIN
-            }
-            onChangeFilters={setExplorerFilters}
-            onInspectTicket={setInspectedTicket}
-            onCreateChart={(subset, label) =>
-              setChartBuilderState({isOpen: true, tickets: subset, label})
-            }
-          />
-        )}
-      </main>
+                  <ExcelMultiSelectFilter
+                    label="Status"
+                    allLabel="All Statuses"
+                    pluralLabel="Statuses"
+                    options={facetOptions.status}
+                    selectedValues={statusFilters}
+                    onChange={(next) => {
+                      setStatusFilters(next);
+                      setSelectedPeriodKey(null);
+                    }}
+                  />
 
-      {/* Slide-over Ticket Inspector, Custom Chart Builder & Data Source Modal */}
-      <TicketDetailDrawer
-        ticket={inspectedTicket}
-        freshserviceDomain={
-          sourceMeta.domain ||
-          serverFreshserviceDomain ||
-          normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
-          DEFAULT_FRESHSERVICE_DOMAIN
-        }
-        onClose={() => setInspectedTicket(null)}
-      />
-      <CustomChartBuilderModal
-        isOpen={chartBuilderState.isOpen}
-        onClose={() => setChartBuilderState((s) => ({...s, isOpen: false}))}
-        tickets={chartBuilderState.tickets}
-        viewLabel={chartBuilderState.label}
-      />
-      <DataImportModal
-        isOpen={isImportOpen}
-        onClose={() => setIsImportOpen(false)}
-        currentSource={sourceMeta}
-        sampleTickets={sampleTickets}
-        onLoadTickets={handleLoadTickets}
-      />
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={appSettings}
-        theme={theme}
-        onChangeTheme={setTheme}
-        currentFilteredCount={scopedTickets.length}
-        activeScopeLabel={activeScopeLabel}
-        detectedFreshserviceDomain={sourceMeta.domain || serverFreshserviceDomain}
-        onChangeSettings={setAppSettings}
-        onResetDefaults={() => setAppSettings(DEFAULT_APP_SETTINGS)}
-      />
+                  <ExcelMultiSelectFilter
+                    label="Category"
+                    allLabel="All Categories"
+                    pluralLabel="Categories"
+                    options={facetOptions.category}
+                    selectedValues={categoryFilters}
+                    onChange={(next) => {
+                      setCategoryFilters(next);
+                      setSelectedPeriodKey(null);
+                    }}
+                    alignRight
+                  />
 
-      {/* Con Fire Institutional Civic Footer */}
-      <footer className="bg-[#0B2545] dark:bg-[#071932] text-slate-300 border-t-4 border-[#B91C1C] mt-10">
-        <div className="max-w-[1440px] mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-white">
-              Contra Costa County Fire Protection District
-            </span>
-            <span aria-hidden="true" className="text-slate-500">
-              ·
-            </span>
-            <span>IT Service Desk Analytics Portal</span>
-          </div>
+                  <ExcelMultiSelectFilter
+                    label="Type"
+                    allLabel="All Types"
+                    pluralLabel="Types"
+                    options={facetOptions.type}
+                    selectedValues={typeFilters}
+                    onChange={(next) => {
+                      setTypeFilters(next);
+                      setSelectedPeriodKey(null);
+                    }}
+                    alignRight
+                  />
 
-          <div className="flex items-center gap-5">
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              Analytics Settings
-            </button>
-            <button
-              type="button"
-              onClick={handleReturnToRoot}
-              className="text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              Overview Dashboard
-            </button>
+                  {hasGlobalFilters && (
+                    <button
+                      type="button"
+                      onClick={resetGlobalFilters}
+                      className="px-3 py-1.5 text-xs font-medium text-md-on-secondary-container bg-md-secondary-container hover:brightness-95 rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </>
+              )}
+
+              <button
+                type="button"
+                disabled={effectiveTickets.length === 0}
+                onClick={handleExportFilteredCsv}
+                title={`Export ${effectiveTickets.length} tickets to CSV`}
+                aria-label={`Export ${effectiveTickets.length} tickets as CSV`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-md-on-surface bg-md-surface-lowest border border-md-outline-variant hover:bg-md-surface-container rounded-full transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
+              </button>
+
+              <button
+                type="button"
+                disabled={effectiveTickets.length === 0}
+                onClick={() =>
+                  setChartBuilderState({
+                    isOpen: true,
+                    tickets: effectiveTickets,
+                    label: effectiveScopeLabel,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-md-primary-container text-md-on-primary-container hover:brightness-95 dark:hover:brightness-110 rounded-full transition-all whitespace-nowrap shrink-0 disabled:opacity-45 cursor-pointer"
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                Create Chart
+              </button>
+            </div>
           </div>
         </div>
-      </footer>
+
+        {/* Main Content Viewport */}
+        <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
+          {/* Breadcrumb Navigation Trail */}
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-md-outline-variant/60 text-xs text-md-on-surface-variant"
+          >
+            <ol className="flex flex-wrap items-center gap-1.5">
+              <li>
+                <button
+                  type="button"
+                  onClick={handleReturnToRoot}
+                  className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    activeTab === 'overview' && breadcrumbDetails.length === 0
+                      ? 'font-semibold text-md-on-surface'
+                      : 'font-medium text-md-on-surface-variant hover:text-md-primary'
+                  }`}
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span>Dashboard</span>
+                </button>
+              </li>
+              <li aria-hidden="true" className="text-md-outline">
+                <ChevronRight className="w-3.5 h-3.5" />
+              </li>
+              {activeTab === 'explorer' && drilldownOrigin && drilldownOrigin.tab !== 'overview' && (
+                <>
+                  <li>
+                    <button
+                      type="button"
+                      onClick={handleNavigateBackFromExplorer}
+                      className="font-medium text-md-on-surface-variant hover:text-md-primary transition-colors cursor-pointer"
+                    >
+                      {drilldownOrigin.label}
+                    </button>
+                  </li>
+                  <li aria-hidden="true" className="text-md-outline">
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </li>
+                </>
+              )}
+              <li>
+                {breadcrumbDetails.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleClearCurrentSubContext}
+                    className="font-medium text-md-on-surface-variant hover:text-md-primary transition-colors cursor-pointer"
+                  >
+                    {currentViewLabel}
+                  </button>
+                ) : (
+                  <span className="font-semibold text-md-on-surface" aria-current="page">
+                    {currentViewLabel}
+                  </span>
+                )}
+              </li>
+              {breadcrumbDetails.map((detail, idx) => {
+                const isLast = idx === breadcrumbDetails.length - 1;
+                return (
+                  <Fragment key={detail}>
+                    <li aria-hidden="true" className="text-md-outline">
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </li>
+                    <li>
+                      <span
+                        className={
+                          isLast
+                            ? 'font-semibold text-md-on-surface'
+                            : 'text-md-on-surface-variant'
+                        }
+                        aria-current={isLast ? 'page' : undefined}
+                      >
+                        {detail}
+                      </span>
+                    </li>
+                  </Fragment>
+                );
+              })}
+            </ol>
+
+            <div className="flex items-center gap-3">
+              {activeTab === 'explorer' ? (
+                <button
+                  type="button"
+                  onClick={handleNavigateBackFromExplorer}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-md-secondary-container text-md-on-secondary-container hover:brightness-95 rounded-full transition-all cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to {explorerBackLabel}</span>
+                </button>
+              ) : (
+                (activeTab !== 'overview' || breadcrumbDetails.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={handleReturnToRoot}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-md-primary hover:underline transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Root Dashboard</span>
+                  </button>
+                )
+              )}
+            </div>
+          </nav>
+
+          {/* Critical Incoming Volume Threshold Alert Banner */}
+          {isCriticalVolumeExceeded && (
+            <div
+              role="alert"
+              className="mb-5 px-4 py-3.5 rounded-2xl bg-md-error-container border border-md-error/30 text-md-on-error-container flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-start sm:items-center gap-2.5 text-xs">
+                <AlertTriangle className="w-4 h-4 text-md-error shrink-0 mt-0.5 sm:mt-0" />
+                <div>
+                  <span className="font-semibold">Critical Incoming Volume Alert:</span>{' '}
+                  <span>
+                    Current filtered view ({effectiveScopeLabel}) contains{' '}
+                    <strong className="font-mono tabular-nums">{effectiveTickets.length}</strong>{' '}
+                    tickets, exceeding your configured limit of{' '}
+                    <strong className="font-mono tabular-nums">
+                      {appSettings.criticalVolumeThreshold}
+                    </strong>{' '}
+                    by{' '}
+                    <strong className="font-mono tabular-nums">+{criticalVolumeExcess}</strong>{' '}
+                    (
+                    {Math.round(
+                      (criticalVolumeExcess / appSettings.criticalVolumeThreshold) * 100
+                    )}
+                    %).
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(true)}
+                  className="px-3.5 py-1.5 text-xs font-medium bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-container rounded-full transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Adjust Threshold
+                </button>
+                {activeTab !== 'explorer' && (
+                  <button
+                    type="button"
+                    onClick={() => enterExplorerWithOrigin(activeTab)}
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-md-error text-md-on-error hover:brightness-110 rounded-full transition-all whitespace-nowrap cursor-pointer"
+                  >
+                    Inspect Tickets
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {(activeTab === 'overview' || drilldownOrigin?.tab === 'overview') && (
+            <div className={activeTab === 'overview' ? undefined : 'hidden'}>
+              <OverviewView
+                tickets={scopedTickets}
+                buckets={periodBuckets}
+                granularity={granularity}
+                activeScopeLabel={activeScopeLabel}
+                isInitialSyncing={isInitialSyncing}
+                anomalyDetectionEnabled={appSettings.anomalyDetectionEnabled}
+                anomalySensitivity={appSettings.anomalySensitivity}
+                criticalVolumeExceeded={isCriticalVolumeExceeded}
+                criticalVolumeThreshold={appSettings.criticalVolumeThreshold}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                onChangeGranularity={handleChangeGranularity}
+                selectedPeriodKey={selectedPeriodKey}
+                onSelectPeriodKey={setSelectedPeriodKey}
+                onDrillToExplorer={handleDrillToExplorer}
+              />
+            </div>
+          )}
+
+          {(activeTab === 'simple' || drilldownOrigin?.tab === 'simple') && (
+            <div className={activeTab === 'simple' ? undefined : 'hidden'}>
+              <SimpleDashboardView
+                tickets={scopedTickets}
+                buckets={periodBuckets}
+                granularity={granularity}
+                activeScopeLabel={activeScopeLabel}
+                onChangeGranularity={handleChangeGranularity}
+                selectedPeriodKey={selectedPeriodKey}
+                onSelectPeriodKey={setSelectedPeriodKey}
+                onDrillToExplorer={handleDrillToExplorer}
+              />
+            </div>
+          )}
+
+          {(activeTab === 'executive' || drilldownOrigin?.tab === 'executive') && (
+            <div className={activeTab === 'executive' ? undefined : 'hidden'}>
+              <ExecutiveDashboardView
+                tickets={tickets}
+                activeScopeLabel="Organization-Wide"
+                onInspectTicket={setInspectedTicket}
+                onDrillToExplorer={handleDrillToExplorer}
+              />
+            </div>
+          )}
+
+          {(activeTab === 'workload' || drilldownOrigin?.tab === 'workload') && (
+            <div className={activeTab === 'workload' ? undefined : 'hidden'}>
+              <AgentWorkloadView
+                tickets={scopedTickets}
+                freshserviceDomain={
+                  sourceMeta.domain ||
+                  serverFreshserviceDomain ||
+                  normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+                  DEFAULT_FRESHSERVICE_DOMAIN
+                }
+                onInspectTicket={setInspectedTicket}
+                onJumpToExplorerAgent={handleJumpToExplorerAgent}
+              />
+            </div>
+          )}
+
+          {(activeTab === 'forecast' || drilldownOrigin?.tab === 'forecast') && (
+            <div className={activeTab === 'forecast' ? undefined : 'hidden'}>
+              <ResolutionForecastView
+                tickets={scopedTickets}
+                weeklyBuckets={weeklyBuckets}
+                freshserviceDomain={
+                  sourceMeta.domain ||
+                  serverFreshserviceDomain ||
+                  normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+                  DEFAULT_FRESHSERVICE_DOMAIN
+                }
+                onInspectTicket={setInspectedTicket}
+              />
+            </div>
+          )}
+
+          {activeTab === 'explorer' && (
+            <TicketExplorerView
+              tickets={scopedTickets}
+              granularity={granularity}
+              filters={explorerFilters}
+              freshserviceDomain={
+                sourceMeta.domain ||
+                serverFreshserviceDomain ||
+                normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+                DEFAULT_FRESHSERVICE_DOMAIN
+              }
+              backLabel={explorerBackLabel}
+              onBack={handleNavigateBackFromExplorer}
+              onChangeFilters={setExplorerFilters}
+              onInspectTicket={setInspectedTicket}
+              onCreateChart={(subset, label) =>
+                setChartBuilderState({isOpen: true, tickets: subset, label})
+              }
+            />
+          )}
+        </main>
+
+        {/* Slide-over Ticket Inspector, Custom Chart Builder & Data Source Modal */}
+        <TicketDetailDrawer
+          ticket={inspectedTicket}
+          freshserviceDomain={
+            sourceMeta.domain ||
+            serverFreshserviceDomain ||
+            normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+            DEFAULT_FRESHSERVICE_DOMAIN
+          }
+          onClose={() => setInspectedTicket(null)}
+        />
+        <CustomChartBuilderModal
+          isOpen={chartBuilderState.isOpen}
+          onClose={() => setChartBuilderState((s) => ({...s, isOpen: false}))}
+          tickets={chartBuilderState.tickets}
+          viewLabel={chartBuilderState.label}
+        />
+        <DataImportModal
+          isOpen={isImportOpen}
+          onClose={() => setIsImportOpen(false)}
+          currentSource={sourceMeta}
+          sampleTickets={sampleTickets}
+          onLoadTickets={handleLoadTickets}
+        />
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          settings={appSettings}
+          theme={theme}
+          onChangeTheme={setTheme}
+          currentFilteredCount={scopedTickets.length}
+          activeScopeLabel={activeScopeLabel}
+          detectedFreshserviceDomain={sourceMeta.domain || serverFreshserviceDomain}
+          onChangeSettings={setAppSettings}
+          onResetDefaults={() => setAppSettings(DEFAULT_APP_SETTINGS)}
+        />
+
+        {/* Material Tonal Footer */}
+        <footer className="bg-md-surface-low text-md-on-surface-variant border-t border-md-outline-variant/60 mt-10">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-md-on-surface">
+                Contra Costa County Fire Protection District
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>IT Service Desk Analytics Portal</span>
+            </div>
+
+            <div className="flex items-center gap-5">
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="hover:text-md-primary transition-colors cursor-pointer"
+              >
+                Analytics Settings
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToRoot}
+                className="hover:text-md-primary transition-colors cursor-pointer"
+              >
+                Overview Dashboard
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

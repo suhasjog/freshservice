@@ -1,6 +1,7 @@
 import React, {useMemo} from 'react';
 import type {Granularity, TicketRecord} from '../../types/ticket';
 import {computePercentChange} from '../../utils/analytics';
+import {isTicketClosedStatus} from '../../utils/ticketStatus';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
 
 export interface ExecutiveKpiDrilldownPatch {
@@ -36,7 +37,7 @@ interface ThroughputSnapshot {
 
 function summarizeThroughput(list: TicketRecord[]): ThroughputSnapshot {
   const total = list.length;
-  const resolved = list.filter((t) => t.status === 'Resolved' || t.status === 'Closed');
+  const resolved = list.filter((t) => isTicketClosedStatus(t.status));
   const activeCount = total - resolved.length;
   const breachedCount = list.filter((t) => t.slaBreached).length;
 
@@ -99,13 +100,13 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
   return (
     <section
       aria-label="Executive KPI Summary"
-      className="border-b border-slate-200 dark:border-slate-800 pb-7"
+      className="border-b border-md-outline-variant/60 pb-7"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 border-b border-slate-200/80 dark:border-slate-800/80">
-        <h2 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-5 border-b border-md-outline-variant/50">
+        <h2 className="text-base sm:text-lg font-display font-semibold text-md-on-surface">
           Executive KPI Summary
         </h2>
-        <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+        <span className="text-xs sm:text-sm text-md-on-surface-variant font-mono tabular-nums">
           {scopeSummary}
         </span>
       </div>
@@ -124,13 +125,13 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
           }
           className="text-left lg:pr-8 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-md-on-surface-variant">
             Organizational Throughput
           </div>
-          <div className="mt-2.5 text-4xl sm:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-slate-900 dark:text-slate-50 group-hover:text-[#0B2545] dark:group-hover:text-sky-300 transition-colors">
+          <div className="mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
             {current.total}
           </div>
-          <div className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <div className="mt-2.5 text-xs text-md-on-surface-variant font-mono tabular-nums">
             {current.resolvedCount} resolved · {current.activeCount} open
           </div>
           {delta && (
@@ -156,15 +157,15 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
               statusGroup: 'closed',
             })
           }
-          className="text-left lg:px-8 lg:border-l lg:border-slate-200/80 dark:lg:border-slate-800/80 group cursor-pointer"
+          className="text-left lg:px-8 lg:border-l lg:border-md-outline-variant/60 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-md-on-surface-variant">
             Resolution Clearance Rate
           </div>
-          <div className="mt-2.5 text-4xl sm:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-slate-900 dark:text-slate-50 group-hover:text-[#0B2545] dark:group-hover:text-sky-300 transition-colors">
+          <div className="mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
             {current.clearancePct.toFixed(1)}%
           </div>
-          <div className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <div className="mt-2.5 text-xs text-md-on-surface-variant font-mono tabular-nums">
             {current.resolvedCount} of {current.total} intake closed
           </div>
           {delta && (
@@ -190,23 +191,23 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
               slaOnly: 'breached',
             })
           }
-          className="text-left lg:px-8 lg:border-l lg:border-slate-200/80 dark:lg:border-slate-800/80 group cursor-pointer"
+          className="text-left lg:px-8 lg:border-l lg:border-md-outline-variant/60 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-md-on-surface-variant">
             SLA Compliance Efficiency
           </div>
           <div
-            className={`mt-2.5 text-4xl sm:text-5xl font-display font-bold tracking-tight font-mono tabular-nums group-hover:underline ${
+            className={`mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums group-hover:underline ${
               current.slaPct >= 90
-                ? 'text-emerald-700 dark:text-emerald-400'
+                ? 'text-md-tertiary'
                 : current.slaPct >= 80
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-[#B91C1C] dark:text-red-400'
+                  ? 'text-md-warning'
+                  : 'text-md-error'
             }`}
           >
             {current.slaPct.toFixed(1)}%
           </div>
-          <div className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <div className="mt-2.5 text-xs text-md-on-surface-variant font-mono tabular-nums">
             Target ≥90.0% · {current.breachedCount} breached
           </div>
           {delta && (
@@ -232,15 +233,15 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
               statusGroup: 'closed',
             })
           }
-          className="text-left lg:pl-8 lg:border-l lg:border-slate-200/80 dark:lg:border-slate-800/80 group cursor-pointer"
+          className="text-left lg:pl-8 lg:border-l lg:border-md-outline-variant/60 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="text-xs font-medium text-md-on-surface-variant">
             First-Time Resolution
           </div>
-          <div className="mt-2.5 text-4xl sm:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-slate-900 dark:text-slate-50 group-hover:text-[#0B2545] dark:group-hover:text-sky-300 transition-colors">
+          <div className="mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
             {current.resolvedCount > 0 ? `${current.firstTimeFixPct.toFixed(1)}%` : '—'}
           </div>
-          <div className="mt-2.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          <div className="mt-2.5 text-xs text-md-on-surface-variant font-mono tabular-nums">
             {current.reopenedResolvedCount} reopened after resolution
           </div>
           {delta && (

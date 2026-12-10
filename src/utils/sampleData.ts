@@ -250,7 +250,15 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
       let resolvedMs: number | null = createdMs + rawResHours * 3600_000;
 
       if (resolvedMs > referenceNow || (weekIdx >= totalWeeks - 2 && rng() < 0.34)) {
-        status = rng() < 0.35 ? 'Pending' : 'Open';
+        const activeRoll = rng();
+        status =
+          activeRoll < 0.24
+            ? 'Waiting for Third Party'
+            : activeRoll < 0.44
+              ? 'Pending'
+              : activeRoll < 0.58
+                ? 'In Progress'
+                : 'Open';
         resolvedMs = null;
       } else if (weekIdx >= totalWeeks - 4 && rng() < 0.28) {
         status = 'Resolved';

@@ -73,25 +73,25 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Section 1: Trend Forecasting & Resource Planning Simulator */}
-      <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+      <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-md-outline-variant/60">
           <div>
-            <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-display font-semibold text-md-on-surface">
               Volume Trend Forecasting & Staffing Capacity Planner
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-md-on-surface-variant mt-0.5">
               Linear trend & cyclical projection with 80%/90% confidence intervals for resource planning
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+            <label className="inline-flex items-center gap-2 text-xs text-md-on-surface-variant whitespace-nowrap shrink-0">
               <span>History Baseline:</span>
               <select
                 aria-label="Historical baseline lookback weeks"
                 value={historyWeeks}
                 onChange={(e) => setHistoryWeeks(Number(e.target.value))}
-                className="text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-900 dark:text-slate-100"
+                className="text-xs font-medium bg-md-surface-low border border-md-outline-variant rounded-xl px-2.5 py-1.5 text-md-on-surface"
               >
                 <option value={8}>Last 8 Weeks</option>
                 <option value={12}>Last 12 Weeks</option>
@@ -101,14 +101,14 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               </select>
             </label>
 
-            <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-md-surface-container rounded-full">
               <button
                 type="button"
                 onClick={() => setForecastChartMode('capacity')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   forecastChartMode === 'capacity'
-                    ? 'bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 Capacity vs Hours Demand
@@ -116,10 +116,10 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               <button
                 type="button"
                 onClick={() => setForecastChartMode('volume')}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   forecastChartMode === 'volume'
-                    ? 'bg-white dark:bg-[#0F1B2E] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-md-secondary-container text-md-on-secondary-container shadow-xs'
+                    : 'text-md-on-surface-variant hover:text-md-on-surface'
                 }`}
               >
                 Ticket Volume Fan
@@ -129,9 +129,9 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
         </div>
 
         {/* Scenario Parameters */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 py-5 border-b border-slate-100 dark:border-slate-800">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 py-5 border-b border-md-outline-variant/50">
           <div>
-            <label htmlFor="horizon-select" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+            <label htmlFor="horizon-select" className="block text-xs font-medium text-md-on-surface-variant mb-1.5">
               Forecast Horizon
             </label>
             <select
@@ -140,7 +140,7 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               onChange={(e) =>
                 setPlanConfig((c) => ({...c, horizonWeeks: Number(e.target.value)}))
               }
-              className="w-full text-xs font-medium bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-slate-100"
+              className="w-full text-xs font-medium bg-md-surface-low border border-md-outline-variant rounded-xl px-3 py-2 text-md-on-surface"
             >
               <option value={4}>Next 4 Weeks (1 Month)</option>
               <option value={8}>Next 8 Weeks (2 Months)</option>
@@ -150,10 +150,10 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
 
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
-              <label htmlFor="agents-input" className="font-medium text-slate-600 dark:text-slate-300">
+              <label htmlFor="agents-input" className="font-medium text-md-on-surface-variant">
                 Active Agents
               </label>
-              <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums font-semibold text-md-on-surface">
                 {planConfig.activeAgents} FTEs
               </span>
             </div>
@@ -166,16 +166,16 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               onChange={(e) =>
                 setPlanConfig((c) => ({...c, activeAgents: Number(e.target.value)}))
               }
-              className="w-full accent-sky-700 dark:accent-sky-500 cursor-pointer"
+              className="w-full accent-md-primary cursor-pointer"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
-              <label htmlFor="hours-input" className="font-medium text-slate-600 dark:text-slate-300">
+              <label htmlFor="hours-input" className="font-medium text-md-on-surface-variant">
                 Ticket Hrs / Agent / Wk
               </label>
-              <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums font-semibold text-md-on-surface">
                 {planConfig.productiveHoursPerAgent}h
               </span>
             </div>
@@ -188,16 +188,16 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               onChange={(e) =>
                 setPlanConfig((c) => ({...c, productiveHoursPerAgent: Number(e.target.value)}))
               }
-              className="w-full accent-sky-700 dark:accent-sky-500 cursor-pointer"
+              className="w-full accent-md-primary cursor-pointer"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
-              <label htmlFor="growth-input" className="font-medium text-slate-600 dark:text-slate-300">
+              <label htmlFor="growth-input" className="font-medium text-md-on-surface-variant">
                 Demand Shift Scenario
               </label>
-              <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums font-semibold text-md-on-surface">
                 {planConfig.expectedGrowthPct > 0
                   ? `+${planConfig.expectedGrowthPct}%`
                   : `${planConfig.expectedGrowthPct}%`}
@@ -213,16 +213,16 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               onChange={(e) =>
                 setPlanConfig((c) => ({...c, expectedGrowthPct: Number(e.target.value)}))
               }
-              className="w-full accent-sky-700 dark:accent-sky-500 cursor-pointer"
+              className="w-full accent-md-primary cursor-pointer"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
-              <label htmlFor="handle-input" className="font-medium text-slate-600 dark:text-slate-300">
+              <label htmlFor="handle-input" className="font-medium text-md-on-surface-variant">
                 Avg Effort / Ticket
               </label>
-              <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-mono tabular-nums font-semibold text-md-on-surface">
                 {planConfig.avgHandleHoursPerTicket.toFixed(1)}h
               </span>
             </div>
@@ -236,7 +236,7 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
               onChange={(e) =>
                 setPlanConfig((c) => ({...c, avgHandleHoursPerTicket: Number(e.target.value)}))
               }
-              className="w-full accent-sky-700 dark:accent-sky-500 cursor-pointer"
+              className="w-full accent-md-primary cursor-pointer"
             />
           </div>
         </div>
@@ -244,30 +244,30 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
         {/* Staffing Summary KPIs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-5">
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">Observed Weekly Trend</div>
-            <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <div className="text-xs text-md-on-surface-variant">Observed Weekly Trend</div>
+            <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-md-on-surface">
               {forecast.avgWeeklyGrowthRatePct > 0
                 ? `+${forecast.avgWeeklyGrowthRatePct}% / wk`
                 : `${forecast.avgWeeklyGrowthRatePct}% / wk`}
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">Team Weekly Capacity</div>
-            <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+            <div className="text-xs text-md-on-surface-variant">Team Weekly Capacity</div>
+            <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-md-on-surface">
               {planConfig.activeAgents * planConfig.productiveHoursPerAgent} hrs/wk
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">Recommended Headcount</div>
-            <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-sky-800 dark:text-sky-400">
+            <div className="text-xs text-md-on-surface-variant">Recommended Headcount</div>
+            <div className="mt-1 text-lg font-semibold font-mono tabular-nums text-md-primary">
               {forecast.avgRecommendedAgents} avg · {forecast.maxRecommendedAgents} peak FTEs
             </div>
           </div>
           <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">Capacity Deficit Weeks</div>
+            <div className="text-xs text-md-on-surface-variant">Capacity Deficit Weeks</div>
             <div
               className={`mt-1 text-lg font-semibold font-mono tabular-nums ${
-                forecast.peakDeficitWeeks > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
+                forecast.peakDeficitWeeks > 0 ? 'text-md-error' : 'text-md-tertiary'
               }`}
             >
               {forecast.peakDeficitWeeks} of {planConfig.horizonWeeks} weeks
@@ -282,13 +282,13 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
         />
 
         {/* Weekly Forecast Table */}
-        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">
+        <div className="mt-6 pt-5 border-t border-md-outline-variant/60 overflow-x-auto">
+          <h3 className="text-xs font-semibold text-md-on-surface mb-3">
             Projected Resource Schedule ({planConfig.horizonWeeks}-Week Horizon)
           </h3>
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
                 <th className="py-2 font-medium">Forecast Week</th>
                 <th className="py-2 text-right font-medium">Projected Tickets</th>
                 <th className="py-2 text-right font-medium">90% Interval</th>
@@ -298,32 +298,32 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
                 <th className="py-2 text-right font-medium">Needed FTEs</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            <tbody className="divide-y divide-md-outline-variant/40">
               {futurePoints.map((fp) => {
                 const surplus = fp.teamCapacityHours - fp.projectedAgentHoursDemand;
                 return (
-                  <tr key={fp.weekKey} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                    <td className="py-2 font-medium text-slate-800 dark:text-slate-200">{fp.weekLabel}</td>
-                    <td className="py-2 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                  <tr key={fp.weekKey} className="hover:bg-md-surface-low transition-colors">
+                    <td className="py-2 font-medium text-md-on-surface">{fp.weekLabel}</td>
+                    <td className="py-2 text-right font-mono tabular-nums font-semibold text-md-on-surface">
                       {fp.forecastVolume}
                     </td>
-                    <td className="py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <td className="py-2 text-right font-mono tabular-nums text-md-on-surface-variant">
                       {fp.lower90Volume}–{fp.upper90Volume}
                     </td>
-                    <td className="py-2 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                    <td className="py-2 text-right font-mono tabular-nums text-md-on-surface">
                       {fp.projectedAgentHoursDemand.toFixed(1)}h
                     </td>
-                    <td className="py-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                    <td className="py-2 text-right font-mono tabular-nums text-md-on-surface-variant">
                       {fp.teamCapacityHours.toFixed(1)}h
                     </td>
                     <td
                       className={`py-2 text-right font-mono tabular-nums font-medium ${
-                        surplus < 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
+                        surplus < 0 ? 'text-md-error' : 'text-md-tertiary'
                       }`}
                     >
                       {surplus < 0 ? `${surplus.toFixed(1)}h` : `+${surplus.toFixed(1)}h`}
                     </td>
-                    <td className="py-2 text-right font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                    <td className="py-2 text-right font-mono tabular-nums text-md-on-surface">
                       {fp.recommendedAgents}
                     </td>
                   </tr>
@@ -336,11 +336,11 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
 
       {/* Section 2: Resolution Time Distribution & Weekday Cadence */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-          <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+        <div className="lg:col-span-7 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
+          <h3 className="text-sm font-display font-semibold text-md-on-surface">
             Resolution Time Distribution
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-3">
+          <p className="text-xs text-md-on-surface-variant mt-0.5 mb-3">
             Volume of resolved tickets grouped by elapsed time to resolution
           </p>
           <ResolutionHistogramChart
@@ -350,26 +350,26 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
           />
 
           {selectedHistogramBucket && (
-            <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+            <div className="mt-4 pt-4 border-t border-md-outline-variant/60">
               <div className="flex items-center justify-between text-xs mb-2">
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                <span className="font-semibold text-md-on-surface">
                   Tickets resolved in {selectedHistogramBucket.label} ({selectedHistogramBucket.count})
                 </span>
                 <button
                   type="button"
                   onClick={() => setSelectedBucketLabel(null)}
-                  className="text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
+                  className="text-md-primary hover:underline cursor-pointer"
                 >
                   Clear selection
                 </button>
               </div>
-              <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="max-h-48 overflow-y-auto divide-y divide-md-outline-variant/40">
                 {selectedHistogramBucket.tickets.slice(0, 12).map((t) => {
                   const ticketUrl = buildFreshserviceTicketUrl(t.id, freshserviceDomain);
                   return (
                   <div
                     key={t.id}
-                    className="py-2 px-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded flex items-center justify-between gap-3 text-xs"
+                    className="py-2 px-1.5 hover:bg-md-surface-low rounded-xl flex items-center justify-between gap-3 text-xs"
                   >
                     {ticketUrl ? (
                       <a
@@ -378,13 +378,13 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
                         rel="noopener noreferrer"
                         title={`Open ticket #${t.id} in Freshservice`}
                         aria-label={`Open Freshservice ticket #${t.id} in new tab`}
-                        className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-sky-300 hover:underline shrink-0"
+                        className="inline-flex items-center gap-1 font-mono tabular-nums font-medium text-md-primary hover:underline shrink-0"
                       >
                         <span>#{t.id}</span>
                         <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
                       </a>
                     ) : (
-                      <span className="font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                      <span className="font-mono text-md-on-surface-variant shrink-0">
                         #{t.id}
                       </span>
                     )}
@@ -393,10 +393,10 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
                       onClick={() => onInspectTicket(t)}
                       className="min-w-0 flex-1 text-left flex items-center justify-between gap-4 cursor-pointer"
                     >
-                      <span className="truncate text-slate-800 dark:text-slate-200 hover:text-sky-700 dark:hover:text-sky-300">
+                      <span className="truncate text-md-on-surface hover:text-md-primary">
                         {t.subject}
                       </span>
-                      <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                      <span className="font-mono tabular-nums text-md-on-surface-variant shrink-0">
                         {formatHours(t.resolutionHours ?? 0)} · {t.agent}
                       </span>
                     </button>
@@ -408,11 +408,11 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
           )}
         </div>
 
-        <div className="lg:col-span-5 bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-          <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
+        <div className="lg:col-span-5 bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
+          <h3 className="text-sm font-display font-semibold text-md-on-surface">
             Weekday Intake vs Resolution
           </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 mb-3">
+          <p className="text-xs text-md-on-surface-variant mt-0.5 mb-3">
             Identify Monday/Tuesday surge bottlenecks for shift scheduling
           </p>
           <DayOfWeekChart data={weekdayData} />
@@ -421,13 +421,13 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
 
       {/* Section 3: Priority & Category Resolution Percentiles */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-          <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100 mb-3">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
+          <h3 className="text-sm font-display font-semibold text-md-on-surface mb-3">
             SLA & Resolution Percentiles by Priority
           </h3>
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
                 <th className="py-2 font-medium">Priority</th>
                 <th className="py-2 text-right font-medium">SLA Target</th>
                 <th className="py-2 text-right font-medium">P50 Median</th>
@@ -436,25 +436,25 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
                 <th className="py-2 text-right font-medium">SLA %</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            <tbody className="divide-y divide-md-outline-variant/40">
               {priorityStats.map((p) => (
-                <tr key={p.priority} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                  <td className="py-2.5 font-medium text-slate-900 dark:text-slate-100">{p.priority}</td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                <tr key={p.priority} className="hover:bg-md-surface-low">
+                  <td className="py-2.5 font-medium text-md-on-surface">{p.priority}</td>
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface-variant">
                     {p.slaTargetHours}h
                   </td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface">
                     {formatHours(p.medianResolutionHours)}
                   </td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface">
                     {formatHours(p.p90ResolutionHours)}
                   </td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-red-700 dark:text-red-400">
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-error">
                     {p.breachedCount}
                   </td>
                   <td
                     className={`py-2.5 text-right font-mono tabular-nums font-semibold ${
-                      p.slaCompliancePct >= 90 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
+                      p.slaCompliancePct >= 90 ? 'text-md-tertiary' : 'text-md-error'
                     }`}
                   >
                     {p.slaCompliancePct}%
@@ -465,13 +465,13 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
           </table>
         </div>
 
-        <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-          <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100 mb-3">
+        <div className="bg-md-surface-lowest border border-md-outline-variant/70 rounded-2xl p-6">
+          <h3 className="text-sm font-display font-semibold text-md-on-surface mb-3">
             Resolution Performance by Category
           </h3>
           <table className="w-full text-xs text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-md-outline-variant/60 text-md-on-surface-variant">
                 <th className="py-2 font-medium">Category</th>
                 <th className="py-2 text-right font-medium">Tickets</th>
                 <th className="py-2 text-right font-medium">Share</th>
@@ -479,22 +479,22 @@ export const ResolutionForecastView: React.FC<ResolutionForecastViewProps> = ({
                 <th className="py-2 text-right font-medium">SLA %</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            <tbody className="divide-y divide-md-outline-variant/40">
               {categoryStats.map((c) => (
-                <tr key={c.category} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                  <td className="py-2.5 font-medium text-slate-900 dark:text-slate-100">{c.category}</td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                <tr key={c.category} className="hover:bg-md-surface-low">
+                  <td className="py-2.5 font-medium text-md-on-surface">{c.category}</td>
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface">
                     {c.count}
                   </td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface-variant">
                     {c.sharePct}%
                   </td>
-                  <td className="py-2.5 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                  <td className="py-2.5 text-right font-mono tabular-nums text-md-on-surface">
                     {formatHours(c.medianResolutionHours)}
                   </td>
                   <td
                     className={`py-2.5 text-right font-mono tabular-nums font-semibold ${
-                      c.slaCompliancePct >= 90 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
+                      c.slaCompliancePct >= 90 ? 'text-md-tertiary' : 'text-md-warning'
                     }`}
                   >
                     {c.slaCompliancePct}%

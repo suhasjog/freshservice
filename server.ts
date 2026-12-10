@@ -16,7 +16,8 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 interface FreshserviceTicketRaw {
   id: number;
   subject?: string;
-  status?: number;
+  status?: number | string;
+  status_name?: string | null;
   priority?: number;
   type?: string;
   category?: string | null;
@@ -80,17 +81,181 @@ function normalizeFreshserviceHost(rawDomain: string | undefined): string | null
   return host;
 }
 
-function mapStatus(code: number | undefined): 'Open' | 'Pending' | 'Resolved' | 'Closed' {
-  switch (code) {
-    case 3:
-      return 'Pending';
-    case 4:
-      return 'Resolved';
-    case 5:
-      return 'Closed';
-    default:
-      return 'Open';
+const DEFAULT_FRESHSERVICE_STATUS_MAP: Record<number, string> = {
+  2: 'Open',
+  3: 'Pending',
+  4: 'Resolved',
+  5: 'Closed',
+};
+
+function extractChoiceLabel(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed || null;
   }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === 'string' && item.trim()) {
+        return item.trim();
+      }
+    }
+    return null;
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const candidate = obj.label ?? obj.value ?? obj.name;
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+  return null;
+}
+
+function parseStatusChoicesIntoMap(choices: unknown, statusMap: Map<number, string>) {
+  if (!choices) return;
+
+  if (Array.isArray(choices)) {
+    for (const entry of choices) {
+      if (Array.isArray(entry) && entry.length >= 2) {
+        const first = entry[0];
+        const second = entry[1];
+        if (typeof first === 'number' && typeof second === 'string' && second.trim()) {
+          statusMap.set(first, second.trim());
+        } else if (typeof second === 'number' && typeof first === 'string' && first.trim()) {
+          statusMap.set(second, first.trim());
+        } else if (typeof first === 'string' && /^\d+$/.test(first.trim()) && typeof second === 'string' && second.trim()) {
+          statusMap.set(Number(first.trim()), second.trim());
+        } else if (typeof second === 'string' && /^\d+$/.test(second.trim()) && typeof first === 'string' && first.trim()) {
+          statusMap.set(Number(second.trim()), first.trim());
+        }
+      } else if (entry && typeof entry === 'object') {
+        const obj = entry as Record<string, unknown>;
+        const rawId = obj.id ?? obj.key ?? obj.code;
+        const idNum =
+          typeof rawId === 'number'
+            ? rawId
+            : typeof rawId === 'string' && /^\d+$/.test(rawId.trim())
+              ? Number(rawId.trim())
+              : typeof obj.value === 'number'
+                ? obj.value
+                : typeof obj.value === 'string' && /^\d+$/.test(obj.value.trim())
+                  ? Number(obj.value.trim())
+                  : NaN;
+        const label = extractChoiceLabel(obj.label ?? obj.name ?? (typeof obj.value === 'string' && !/^\d+$/.test(obj.value.trim()) ? obj.value : null));
+        if (Number.isFinite(idNum) && label) {
+          statusMap.set(idNum, label);
+        }
+        if (obj.nested_options) {
+          parseStatusChoicesIntoMap(obj.nested_options, statusMap);
+        }
+      }
+    }
+    return;
+  }
+
+  if (typeof choices === 'object') {
+    for (const [key, val] of Object.entries(choices as Record<string, unknown>)) {
+      if (/^\d+$/.test(key.trim())) {
+        const label = extractChoiceLabel(val);
+        if (label) {
+          statusMap.set(Number(key.trim()), label);
+        }
+      } else if (typeof val === 'number' && key.trim()) {
+        statusMap.set(val, key.trim());
+      } else if (typeof val === 'string' && /^\d+$/.test(val.trim()) && key.trim()) {
+        statusMap.set(Number(val.trim()), key.trim());
+      } else if (val && typeof val === 'object') {
+        const nested = val as Record<string, unknown>;
+        const rawId = nested.id ?? nested.code ?? nested.value;
+        if (typeof rawId === 'number' && key.trim()) {
+          statusMap.set(rawId, extractChoiceLabel(nested.label ?? nested.name) || key.trim());
+        }
+      }
+    }
+  }
+}
+
+async function fetchFreshserviceStatusMap(host: string, apiKey: string): Promise<Map<number, string>> {
+  const statusMap = new Map<number, string>(
+    Object.entries(DEFAULT_FRESHSERVICE_STATUS_MAP).map(([code, label]) => [Number(code), label])
+  );
+  const authHeader = `Basic ${Buffer.from(`${apiKey}:X`).toString('base64')}`;
+
+  const endpoints = [
+    {path: '/api/v2/ticket_fields', key: 'ticket_fields'},
+    {path: '/api/v2/ticket_form_fields', key: 'ticket_fields'},
+  ];
+
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(`https://${host}${endpoint.path}`, {
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!response.ok) continue;
+      const payload = (await response.json()) as Record<string, unknown>;
+      const rawFields = Array.isArray(payload[endpoint.key])
+        ? (payload[endpoint.key] as Array<Record<string, unknown>>)
+        : Array.isArray(payload.ticket_form_fields)
+          ? (payload.ticket_form_fields as Array<Record<string, unknown>>)
+          : [];
+
+      const statusField = rawFields.find((f) => {
+        const name = typeof f.name === 'string' ? f.name.trim().toLowerCase() : '';
+        const label = typeof f.label === 'string' ? f.label.trim().toLowerCase() : '';
+        return name === 'status' || label === 'status';
+      });
+
+      if (statusField?.choices) {
+        const beforeSize = statusMap.size;
+        parseStatusChoicesIntoMap(statusField.choices, statusMap);
+        if (statusMap.size > beforeSize || statusField.choices) {
+          break;
+        }
+      }
+    } catch {
+      // Ignore optional status field lookup error and fall back cleanly
+    }
+  }
+
+  return statusMap;
+}
+
+function mapStatus(
+  rawStatus: number | string | undefined,
+  statusName: string | null | undefined,
+  statusMap: Map<number, string>
+): string {
+  if (typeof statusName === 'string' && statusName.trim()) {
+    return statusName.trim();
+  }
+  if (typeof rawStatus === 'string') {
+    const trimmed = rawStatus.trim();
+    if (trimmed && !/^\d+$/.test(trimmed)) {
+      return trimmed;
+    }
+    if (/^\d+$/.test(trimmed)) {
+      const parsedCode = Number(trimmed);
+      return statusMap.get(parsedCode) || DEFAULT_FRESHSERVICE_STATUS_MAP[parsedCode] || `Status #${parsedCode}`;
+    }
+  }
+  if (typeof rawStatus === 'number' && Number.isFinite(rawStatus)) {
+    return statusMap.get(rawStatus) || DEFAULT_FRESHSERVICE_STATUS_MAP[rawStatus] || `Status #${rawStatus}`;
+  }
+  return 'Open';
+}
+
+function isClosedTicketStatus(status: string): boolean {
+  const lower = status.trim().toLowerCase();
+  return (
+    lower.includes('resolved') ||
+    lower.includes('closed') ||
+    lower.includes('cancelled') ||
+    lower.includes('canceled') ||
+    lower.includes('completed')
+  );
 }
 
 function mapPriority(code: number | undefined): 'Urgent' | 'High' | 'Medium' | 'Low' {
@@ -421,7 +586,7 @@ async function startServer() {
 
     try {
       const lookbackSince = new Date(Date.now() - 400 * 86400_000).toISOString();
-      const [rawTickets, rawAgents, rawGroups] = await Promise.all([
+      const [rawTickets, rawAgents, rawGroups, statusMap] = await Promise.all([
         fetchFreshservicePaginated<FreshserviceTicketRaw>(
           host,
           apiKey,
@@ -435,6 +600,7 @@ async function startServer() {
         fetchFreshservicePaginated<FreshserviceGroupRaw>(host, apiKey, '/api/v2/groups', 'groups', 5).catch(
           () => [] as FreshserviceGroupRaw[]
         ),
+        fetchFreshserviceStatusMap(host, apiKey),
       ]);
 
       const agentMap = new Map<number, string>();
@@ -476,11 +642,12 @@ async function startServer() {
 
       const tickets = rawTickets.map((t) => {
         const priority = mapPriority(t.priority);
-        const status = mapStatus(t.status);
+        const status = mapStatus(t.status, t.status_name, statusMap);
+        const isClosed = isClosedTicketStatus(status);
         const createdAt = t.created_at || new Date().toISOString();
         const createdMs = new Date(createdAt).getTime();
         const firstResponseAt = t.stats?.first_responded_at || null;
-        const resolvedAt = t.stats?.resolved_at || t.stats?.closed_at || null;
+        const resolvedAt = t.stats?.resolved_at || t.stats?.closed_at || (isClosed ? t.updated_at || null : null);
         const slaTargetHours = slaHoursForPriority(priority);
         const dueBy = t.due_by || new Date(createdMs + slaTargetHours * 3600_000).toISOString();
 
@@ -497,7 +664,7 @@ async function startServer() {
         const dueMs = new Date(dueBy).getTime();
         const slaBreached = resolvedAt
           ? new Date(resolvedAt).getTime() > dueMs
-          : Boolean(t.is_escalated) || Date.now() > dueMs;
+          : !isClosed && (Boolean(t.is_escalated) || Date.now() > dueMs);
 
         const inlineFullName =
           [t.requester?.first_name, t.requester?.last_name].filter(Boolean).join(' ').trim() ||

@@ -66,39 +66,39 @@ function buildLocalFallbackDetail(
 }
 
 const TONE_CLASS: Record<DailySparklineTone, string> = {
-  slate: 'text-slate-500 dark:text-slate-400',
-  navy: 'text-sky-700/85 dark:text-sky-400/85',
-  positive: 'text-emerald-700/85 dark:text-emerald-400/85',
-  amber: 'text-amber-700/85 dark:text-amber-400/85',
-  danger: 'text-red-700/85 dark:text-red-400/85',
+  slate: 'text-md-on-surface-variant',
+  navy: 'text-md-primary',
+  positive: 'text-md-tertiary',
+  amber: 'text-md-warning',
+  danger: 'text-md-error',
 };
 
 const ANOMALY_DOT_CLASS: Record<SparklineAnomalyInfo['severity'], string> = {
-  critical: 'fill-red-600 dark:fill-red-400',
-  warning: 'fill-amber-500 dark:fill-amber-400',
-  positive: 'fill-emerald-600 dark:fill-emerald-400',
-  info: 'fill-sky-600 dark:fill-sky-400',
+  critical: 'fill-md-error',
+  warning: 'fill-md-warning',
+  positive: 'fill-md-tertiary',
+  info: 'fill-md-primary',
 };
 
 const ANOMALY_HALO_CLASS: Record<SparklineAnomalyInfo['severity'], string> = {
-  critical: 'fill-red-500/20 dark:fill-red-400/25',
-  warning: 'fill-amber-500/20 dark:fill-amber-400/25',
-  positive: 'fill-emerald-500/20 dark:fill-emerald-400/25',
-  info: 'fill-sky-500/20 dark:fill-sky-400/25',
+  critical: 'fill-md-error/20',
+  warning: 'fill-md-warning/20',
+  positive: 'fill-md-tertiary/20',
+  info: 'fill-md-primary/20',
 };
 
 const ANOMALY_TOOLTIP_TITLE_CLASS: Record<SparklineAnomalyInfo['severity'], string> = {
-  critical: 'text-red-300',
-  warning: 'text-amber-300',
-  positive: 'text-emerald-300',
-  info: 'text-sky-300',
+  critical: 'text-md-tooltip-danger',
+  warning: 'text-md-tooltip-warning',
+  positive: 'text-md-tooltip-positive',
+  info: 'text-md-tooltip-info',
 };
 
 const ANOMALY_CAPTION_CLASS: Record<SparklineAnomalyInfo['severity'], string> = {
-  critical: 'text-red-600 dark:text-red-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  positive: 'text-emerald-600 dark:text-emerald-400',
-  info: 'text-sky-600 dark:text-sky-400',
+  critical: 'text-md-error',
+  warning: 'text-md-warning',
+  positive: 'text-md-tertiary',
+  info: 'text-md-primary',
 };
 
 const SEVERITY_RANK: Record<SparklineAnomalyInfo['severity'], number> = {
@@ -338,7 +338,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
       {hoveredPoint && (
         <span
           role="status"
-          className={`pointer-events-none absolute right-0 bottom-full mb-2 bg-slate-900 dark:bg-slate-950 text-slate-100 border border-slate-700 rounded-xl px-3 py-2.5 shadow-xl z-50 text-left block whitespace-normal ${
+          className={`pointer-events-none absolute right-0 bottom-full mb-2 bg-md-tooltip-bg text-md-tooltip-fg border border-md-tooltip-border rounded-2xl px-3.5 py-2.5 shadow-xl z-50 text-left block whitespace-normal ${
             hoveredAnomaly ? 'w-72' : 'w-56'
           }`}
         >
@@ -357,7 +357,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
                 className={`mt-1 flex items-center justify-between gap-2 text-[11px] font-medium leading-snug ${ANOMALY_TOOLTIP_TITLE_CLASS[hoveredAnomaly.severity]}`}
               >
                 <span>{hoveredAnomaly.reasonTitle}</span>
-                <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                <span className="font-mono tabular-nums text-[10px] text-white/65">
                   {hoveredAnomaly.zScore >= 0
                     ? `+${hoveredAnomaly.zScore}`
                     : hoveredAnomaly.zScore}
@@ -365,22 +365,22 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
                 </span>
               </span>
 
-              <span className="mt-1.5 pt-1.5 border-t border-slate-800 block space-y-1">
+              <span className="mt-1.5 pt-1.5 border-t border-white/10 block space-y-1">
                 <span className="block text-[11px] font-semibold text-white leading-snug">
                   {activeDetail.headline}
                 </span>
-                <span className="block text-[10px] leading-relaxed text-slate-300">
+                <span className="block text-[10px] leading-relaxed text-white/80">
                   {isFetchingDetail && (!fetchedDetail || fetchedDetail.cacheKey !== anomalyCacheKey)
                     ? 'Inspecting day drivers…'
                     : activeDetail.summary}
                 </span>
 
                 {(activeDetail.causingCategory || activeDetail.causingAgent || activeDetail.topGroup) && (
-                  <span className="pt-1 block space-y-0.5 text-[10px] font-mono tabular-nums text-slate-300">
+                  <span className="pt-1 block space-y-0.5 text-[10px] font-mono tabular-nums text-white/85">
                     {activeDetail.causingCategory && (
                       <span className="flex items-center justify-between gap-2">
-                        <span className="font-sans text-slate-400">Category</span>
-                        <span className="text-slate-100 truncate">
+                        <span className="font-sans text-white/65">Category</span>
+                        <span className="text-white truncate">
                           {activeDetail.causingCategory.name} ({activeDetail.causingCategory.count},{' '}
                           {formatSignedDelta(activeDetail.causingCategory.deltaFromBaseline)})
                         </span>
@@ -388,8 +388,8 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
                     )}
                     {activeDetail.causingAgent && (
                       <span className="flex items-center justify-between gap-2">
-                        <span className="font-sans text-slate-400">Agent</span>
-                        <span className="text-slate-100 truncate">
+                        <span className="font-sans text-white/65">Agent</span>
+                        <span className="text-white truncate">
                           {activeDetail.causingAgent.name} ({activeDetail.causingAgent.count},{' '}
                           {formatSignedDelta(activeDetail.causingAgent.deltaFromBaseline)})
                         </span>
@@ -397,20 +397,20 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
                     )}
                     {activeDetail.topGroup && (
                       <span className="flex items-center justify-between gap-2">
-                        <span className="font-sans text-slate-400">Group</span>
-                        <span className="text-slate-200 truncate">{activeDetail.topGroup}</span>
+                        <span className="font-sans text-white/65">Group</span>
+                        <span className="text-white/90 truncate">{activeDetail.topGroup}</span>
                       </span>
                     )}
                   </span>
                 )}
 
                 {activeDetail.sampleSubjects.length > 0 && (
-                  <span className="pt-1 border-t border-slate-800/80 block text-[10px] text-slate-400 truncate">
+                  <span className="pt-1 border-t border-white/10 block text-[10px] text-white/65 truncate">
                     {activeDetail.sampleSubjects[0]}
                   </span>
                 )}
 
-                <span className="block text-[10px] font-mono tabular-nums text-slate-500">
+                <span className="block text-[10px] font-mono tabular-nums text-white/55">
                   Expected {formatBandBound(hoveredAnomaly.expectedLow)}–
                   {formatBandBound(hoveredAnomaly.expectedHigh)} · 7d avg{' '}
                   {hoveredAnomaly.baselineMean}
@@ -419,12 +419,12 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
             </>
           ) : (
             <>
-              <span className="mt-1 block text-[10px] leading-snug text-slate-300">
+              <span className="mt-1 block text-[10px] leading-snug text-white/80">
                 Within expected range ({formatBandBound(analysis.bandLow)}–
                 {formatBandBound(analysis.bandHigh)})
               </span>
               {hoveredPoint.pt.topCategory && (
-                <span className="mt-0.5 block text-[10px] leading-snug text-slate-400 truncate">
+                <span className="mt-0.5 block text-[10px] leading-snug text-white/65 truncate">
                   Top: {hoveredPoint.pt.topCategory.name} ({hoveredPoint.pt.topCategory.count})
                   {hoveredPoint.pt.topAgent ? ` · ${hoveredPoint.pt.topAgent.name}` : ''}
                 </span>
@@ -456,7 +456,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
             width={plotW}
             height={bandHeight}
             rx={1}
-            className="fill-slate-400/12 dark:fill-slate-400/10"
+            className="fill-md-outline/12"
           />
         )}
 
@@ -514,7 +514,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
                     cx={c.x}
                     cy={c.y}
                     r={isHovered ? 3.2 : 2.5}
-                    className={`${ANOMALY_DOT_CLASS[anomaly.severity]} stroke-white dark:stroke-[#0F1B2E]`}
+                    className={`${ANOMALY_DOT_CLASS[anomaly.severity]} stroke-md-surface-lowest`}
                     strokeWidth={1}
                   />
                 </>
@@ -525,7 +525,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
                     cy={c.y}
                     r={isHovered ? 2.4 : 1.7}
                     fill="currentColor"
-                    className={isHovered ? 'stroke-white dark:stroke-[#0F1B2E]' : 'opacity-80'}
+                    className={isHovered ? 'stroke-md-surface-lowest' : 'opacity-80'}
                     strokeWidth={isHovered ? 1 : 0}
                   />
                 )
@@ -535,11 +535,11 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
         })}
       </svg>
 
-      <span className="text-[10px] leading-none font-mono tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+      <span className="text-[10px] leading-none font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
         {hoveredPoint ? (
           <>
             {hoveredPoint.pt.label}:{' '}
-            <strong className="font-medium text-slate-600 dark:text-slate-300">
+            <strong className="font-medium text-md-on-surface">
               {hoveredPoint.pt.displayValue}
             </strong>
             {hoveredAnomaly && (
