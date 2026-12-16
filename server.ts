@@ -679,7 +679,20 @@ async function fetchFreshservicePaginated<T>(
 async function startServer() {
   const app = express();
   app.use(express.json({limit: '2mb'}));
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Authorization');
+    next();
+  });
   app.use('/api', requireAuthorizedUser);
+
+  const callerScopeKey = (caller: AuthorizedCaller): string =>
+    caller.allDepartments
+      ? '__ALL__'
+      : caller.departments
+          .map((d) => d.trim().toLowerCase())
+          .sort()
+          .join('|');
 
   const aiInsightsCache = new Map<string, {createdAtMs: number; payload: unknown}>();
 
@@ -710,11 +723,13 @@ async function startServer() {
       return;
     }
 
+    const caller = (req as AuthenticatedRequest).authz!;
     const forceRefresh = Boolean(body.forceRefresh);
     const serializedDigest = JSON.stringify(body.digest).slice(0, 12000);
+    const cacheKey = `${callerScopeKey(caller)}|ai:${serializedDigest}`;
 
-    // Return cached briefing for identical digest within 15 minutes unless forced
-    const cached = aiInsightsCache.get(serializedDigest);
+    // Return cached briefing for identical scope & digest within 15 minutes unless forced
+    const cached = aiInsightsCache.get(cacheKey);
     if (!forceRefresh && cached && Date.now() - cached.createdAtMs < 15 * 60_000) {
       res.json(cached.payload);
       return;
@@ -885,7 +900,7 @@ async function startServer() {
           : [],
       };
 
-      aiInsightsCache.set(serializedDigest, {createdAtMs: Date.now(), payload});
+      aiInsightsCache.set(cacheKey, {createdAtMs: Date.now(), payload});
       if (aiInsightsCache.size > 50) {
         const oldestKey = aiInsightsCache.keys().next().value;
         if (oldestKey) aiInsightsCache.delete(oldestKey);
@@ -943,21 +958,29 @@ async function startServer() {
       return val;
     };
 
-    const sanitizedDigest = scrubValue(rawDigest);
-    const serializedDigest = `facilities_v3:${JSON.stringify(sanitizedDigest).slice(0, 14000)}`;
+    const caller = (req as AuthenticatedRequest).authz!;
+    const sanitizedDigest = scrubValue(rawDigest) as Record<string, unknown>;
+    const requestedDeptName =
+      typeof sanitizedDigest?.departmentName === 'string'
+        ? sanitizedDigest.departmentName.trim()
+        : '';
+    const deptName = caller.allDepartments
+      ? requestedDeptName || 'Facilities'
+      : caller.departments.find((d) => d.toLowerCase() === requestedDeptName.toLowerCase()) ||
+        (caller.departments.length === 1 ? caller.departments[0] : 'Assigned Departments');
+    const scopedDigest = caller.allDepartments
+      ? sanitizedDigest
+      : {...sanitizedDigest, departmentName: deptName};
+    const serializedDigest = JSON.stringify(scopedDigest).slice(0, 14000);
+    const cacheKey = `${callerScopeKey(caller)}|facilities_v3:${serializedDigest}`;
 
-    const cached = aiInsightsCache.get(serializedDigest);
+    const cached = aiInsightsCache.get(cacheKey);
     if (!forceRefresh && cached && Date.now() - cached.createdAtMs < 15 * 60_000) {
       res.json(cached.payload);
       return;
     }
 
-    const deptName =
-      typeof (sanitizedDigest as Record<string, unknown>)?.departmentName === 'string' &&
-      String((sanitizedDigest as Record<string, unknown>).departmentName).trim()
-        ? String((sanitizedDigest as Record<string, unknown>).departmentName).trim()
-        : 'Facilities';
-    const requestPrompt = `Write crisp bullet items for ${deptName} summary and recommendations from this anonymized ticket digest.\n\nANONYMIZED DIGEST (JSON):\n${JSON.stringify(sanitizedDigest).slice(0, 14000)}`;
+    const requestPrompt = `Write crisp bullet items for ${deptName} summary and recommendations from this anonymized ticket digest.\n\nANONYMIZED DIGEST (JSON):\n${serializedDigest}`;
     const requestConfig = {
       systemInstruction:
         `You write ultra-crisp, executive-ready ${deptName} bullet summaries for fire district leadership. Never invent numbers, never use SLA terms, and never include personal names. Keep every bullet under 16 words, plain language, zero filler. Return summaryBullets (3 concise bullets covering: 1. opened vs. resolved vs. prior period & backlog change, 2. top/repeat station or battalion + top problem types, 3. tickets open >60 days and main reason if visible) and recommendations (1 to 2 concise actionable bullets).`,
@@ -1098,7 +1121,7 @@ async function startServer() {
         summaryBullets,
         recommendations,
       };
-      aiInsightsCache.set(serializedDigest, {createdAtMs: Date.now(), payload});
+      aiInsightsCache.set(cacheKey, {createdAtMs: Date.now(), payload});
       if (aiInsightsCache.size > 50) {
         const oldestKey = aiInsightsCache.keys().next().value;
         if (oldestKey) aiInsightsCache.delete(oldestKey);
@@ -1549,7 +1572,11 @@ async function startServer() {
         : 0;
     const pctDiff =
       typeof body.pctDiff === 'number' && Number.isFinite(body.pctDiff) ? body.pctDiff : null;
-    const topGroup = typeof body.topGroup === 'string' && body.topGroup.trim() ? body.topGroup.trim() : null;
+    const caller = (req as AuthenticatedRequest).authz!;
+    const rawTopGroup =
+      typeof body.topGroup === 'string' && body.topGroup.trim() ? body.topGroup.trim() : null;
+    const topGroup =
+      rawTopGroup && isCallerDepartmentAllowed(rawTopGroup, caller) ? rawTopGroup : null;
     const sampleSubjects = Array.isArray(body.sampleSubjects)
       ? body.sampleSubjects.filter((s): s is string => typeof s === 'string').slice(0, 2)
       : [];

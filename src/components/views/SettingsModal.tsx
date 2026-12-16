@@ -320,7 +320,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
           <p className="text-xs text-md-on-surface-variant">
-            Show or hide any workspace view from the left sidebar and navigation. At least one view must remain visible.
+            Show or hide any workspace view from the left sidebar and navigation. By default,
+            Executive Dashboard - Facilities, Agent Workload, and Ticket Hygiene are shown. At least
+            one view must remain visible.
           </p>
 
           <div className="rounded-2xl border border-md-outline-variant/60 bg-md-surface-low divide-y divide-md-outline-variant/50 overflow-hidden">

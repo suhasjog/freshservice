@@ -70,6 +70,7 @@ import {
 import {generateSampleFreshserviceTickets} from './utils/sampleData';
 import {needsResolutionNoteVerification} from './utils/ticketHygiene';
 import {compareTicketStatuses} from './utils/ticketStatus';
+import {clearSparklineAnomalyCache} from './components/charts/DailySparkline';
 import {AgentWorkloadView} from './components/views/AgentWorkloadView';
 import {CustomChartBuilderModal} from './components/views/CustomChartBuilderModal';
 import {DataImportModal} from './components/views/DataImportModal';
@@ -179,17 +180,16 @@ const DEFAULT_EXPLORER_FILTERS: ExplorerFilterState = {
   dateRange: undefined,
 };
 
-const SETTINGS_STORAGE_KEY = 'freshops_settings_v2';
-const LEGACY_SETTINGS_STORAGE_KEY = 'freshops_settings_v1';
+const SETTINGS_STORAGE_KEY = 'freshops_settings_v3';
+const LEGACY_SETTINGS_STORAGE_KEY = 'freshops_settings_v2';
+const DEFAULT_VIEWS_ROLLOUT_ISO = '2026-12-16T18:54:00.000Z';
 const THEME_STORAGE_KEY = 'freshops_theme_v1';
 export type ThemeMode = 'dark' | 'light';
 
 export const DEFAULT_HIDDEN_VIEWS: WorkspaceViewId[] = [
   'overview',
   'executive',
-  'workload',
   'forecast',
-  'hygiene',
   'explorer',
 ];
 
@@ -232,8 +232,10 @@ function loadSavedSettings(): AppSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) {
-      // Carry over non-view settings from v1 while enforcing the new default hidden views
-      const legacyRaw = window.localStorage.getItem(LEGACY_SETTINGS_STORAGE_KEY);
+      // Carry over non-view settings from earlier versions while enforcing the new default hidden views
+      const legacyRaw =
+        window.localStorage.getItem(LEGACY_SETTINGS_STORAGE_KEY) ||
+        window.localStorage.getItem('freshops_settings_v1');
       if (!legacyRaw) return DEFAULT_APP_SETTINGS;
       const legacy = JSON.parse(legacyRaw) as Partial<AppSettings>;
       return {
@@ -558,12 +560,17 @@ function AuthenticatedWorkspace({
     const unsubscribe = subscribeWorkspaceSettings(
       (remote) => {
         if (!remote) return;
+        const {updatedAt: remoteUpdatedAt, ...remoteSettings} = remote;
+        const isLegacyRemoteViews =
+          typeof remoteUpdatedAt === 'string' && remoteUpdatedAt < DEFAULT_VIEWS_ROLLOUT_ISO;
         setAppSettings((prev) => ({
           ...prev,
-          ...remote,
-          hiddenViews: remote.hiddenViews
-            ? sanitizeHiddenViews(remote.hiddenViews)
-            : prev.hiddenViews,
+          ...remoteSettings,
+          hiddenViews: isLegacyRemoteViews
+            ? DEFAULT_HIDDEN_VIEWS
+            : remoteSettings.hiddenViews
+              ? sanitizeHiddenViews(remoteSettings.hiddenViews)
+              : prev.hiddenViews,
           hygieneTabMigrated: true,
         }));
       },
@@ -600,10 +607,12 @@ function AuthenticatedWorkspace({
   accessRef.current = access;
   const sourceKindRef = useRef<DataSourceMeta['kind']>(sourceMeta.kind);
   sourceKindRef.current = sourceMeta.kind;
+  const syncSeqRef = useRef<number>(0);
 
   // Sync live Freshservice tickets once authenticated (falls back to scoped sample data only when unconfigured)
   const syncFreshserviceLive = useCallback(
     async (isInitial: boolean) => {
+      const reqSeq = ++syncSeqRef.current;
       if (isInitial) {
         setIsInitialSyncing(true);
       } else {
@@ -612,12 +621,14 @@ function AuthenticatedWorkspace({
       setSyncError(null);
       try {
         const statusRes = await authorizedFetch('/api/freshservice/status');
+        if (reqSeq !== syncSeqRef.current) return;
         const status = statusRes.ok
           ? ((await statusRes.json().catch(() => null)) as {
               configured?: boolean;
               domain?: string | null;
             } | null)
           : null;
+        if (reqSeq !== syncSeqRef.current) return;
 
         if (status?.domain) {
           setServerFreshserviceDomain(status.domain);
@@ -625,15 +636,16 @@ function AuthenticatedWorkspace({
 
         if (!status?.configured) {
           if (isInitial) {
-            const visibleCount = sampleTickets.filter((t) =>
+            const scopedSample = sampleTickets.filter((t) =>
               isDepartmentAllowed(t.group, accessRef.current)
-            ).length;
-            setRawTickets(sampleTickets);
+            );
+            setRawTickets(scopedSample);
+            setServerDepartments([]);
             setSourceMeta({
               kind: 'sample',
               label: 'Sample 52-Week IT Service Desk',
               syncedAt: new Date().toISOString(),
-              ticketCount: visibleCount,
+              ticketCount: scopedSample.length,
             });
           } else {
             setSyncError('Live Freshservice sync is not configured on the server.');
@@ -642,6 +654,7 @@ function AuthenticatedWorkspace({
         }
 
         const res = await authorizedFetch('/api/freshservice/tickets');
+        if (reqSeq !== syncSeqRef.current) return;
         if (!res.ok) {
           const errBody = (await res.json().catch(() => ({}))) as {error?: string};
           setSyncError(errBody.error || `Unable to sync Freshservice tickets (HTTP ${res.status}).`);
@@ -653,10 +666,18 @@ function AuthenticatedWorkspace({
           tickets?: TicketRecord[];
           departments?: string[];
         };
-        const incoming = Array.isArray(data.tickets) ? data.tickets : [];
+        if (reqSeq !== syncSeqRef.current) return;
+        const currentAccess = accessRef.current;
+        const incoming = (Array.isArray(data.tickets) ? data.tickets : []).filter((t) =>
+          isDepartmentAllowed(t.group, currentAccess)
+        );
         setRawTickets(incoming);
         if (Array.isArray(data.departments)) {
-          setServerDepartments(data.departments);
+          setServerDepartments(
+            currentAccess.allDepartments
+              ? data.departments
+              : data.departments.filter((d) => isDepartmentAllowed(d, currentAccess))
+          );
         }
         setSourceMeta({
           kind: 'freshservice_api',
@@ -666,10 +687,14 @@ function AuthenticatedWorkspace({
           domain: data.domain || status.domain || undefined,
         });
       } catch {
-        setSyncError('Unable to reach the Freshservice sync service. Please retry.');
+        if (reqSeq === syncSeqRef.current) {
+          setSyncError('Unable to reach the Freshservice sync service. Please retry.');
+        }
       } finally {
-        setIsInitialSyncing(false);
-        setIsRefreshingLive(false);
+        if (reqSeq === syncSeqRef.current) {
+          setIsInitialSyncing(false);
+          setIsRefreshingLive(false);
+        }
       }
     },
     [sampleTickets]
@@ -689,16 +714,39 @@ function AuthenticatedWorkspace({
   useEffect(() => {
     if (prevAccessScopeKeyRef.current !== accessScopeKey) {
       prevAccessScopeKeyRef.current = accessScopeKey;
+      clearSparklineAnomalyCache();
+      try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const key = sessionStorage.key(i);
+          if (key && key.startsWith('freshops_ai_insights_')) {
+            sessionStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Ignore storage cleanup errors
+      }
+      const currentAccess = accessRef.current;
       if (sourceKindRef.current === 'freshservice_api') {
+        setRawTickets((prev) => prev.filter((t) => isDepartmentAllowed(t.group, currentAccess)));
+        if (!currentAccess.allDepartments) {
+          setServerDepartments((prev) => prev.filter((d) => isDepartmentAllowed(d, currentAccess)));
+        }
         void syncFreshserviceLive(false);
+      } else if (sourceKindRef.current === 'sample') {
+        const scopedSample = sampleTickets.filter((t) =>
+          isDepartmentAllowed(t.group, currentAccess)
+        );
+        setRawTickets(scopedSample);
+        setSourceMeta((prev) => ({...prev, ticketCount: scopedSample.length}));
       } else {
-        const visibleCount = rawTickets.filter((t) =>
-          isDepartmentAllowed(t.group, accessRef.current)
-        ).length;
-        setSourceMeta((prev) => ({...prev, ticketCount: visibleCount}));
+        setRawTickets((prev) => {
+          const next = prev.filter((t) => isDepartmentAllowed(t.group, currentAccess));
+          setSourceMeta((meta) => ({...meta, ticketCount: next.length}));
+          return next;
+        });
       }
     }
-  }, [accessScopeKey, syncFreshserviceLive, rawTickets]);
+  }, [accessScopeKey, syncFreshserviceLive, sampleTickets]);
 
   const departmentOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -2474,7 +2522,7 @@ function AuthenticatedWorkspace({
               ? activeTab === 'explorer'
                 ? filterTicketsForExplorer(scopedTickets, explorerFilters, granularity)
                 : displayedTickets
-              : chartBuilderState.tickets
+              : chartBuilderState.tickets.filter((t) => isDepartmentAllowed(t.group, access))
           }
           viewLabel={
             chartBuilderState.useLiveScope

@@ -269,6 +269,9 @@ export const SimpleExecutiveInsights: React.FC<SimpleExecutiveInsightsProps> = (
   const fetchSummary = useCallback(
     async (forceRefresh: boolean) => {
       const reqId = ++requestIdRef.current;
+      if (!forceRefresh) {
+        setSummaryData(null);
+      }
       setLoading(true);
       setError(null);
 
@@ -309,14 +312,16 @@ export const SimpleExecutiveInsights: React.FC<SimpleExecutiveInsightsProps> = (
         });
       } catch (err) {
         if (reqId !== requestIdRef.current) return;
-        setError(err instanceof Error ? err.message : 'Unable to generate Facilities AI summary.');
+        setError(
+          err instanceof Error ? err.message : `Unable to generate ${departmentName} AI summary.`
+        );
       } finally {
         if (reqId === requestIdRef.current) {
           setLoading(false);
         }
       }
     },
-    [anonymizedDigest]
+    [anonymizedDigest, departmentName]
   );
 
   useEffect(() => {

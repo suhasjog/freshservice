@@ -32,6 +32,10 @@ interface DynamicAnomalyDetail {
 
 const anomalyDetailCache = new Map<string, DynamicAnomalyDetail>();
 
+export function clearSparklineAnomalyCache(): void {
+  anomalyDetailCache.clear();
+}
+
 function buildLocalFallbackDetail(
   metricLabel: string,
   pt: DailySparklinePoint,
@@ -189,7 +193,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
 
   const anomalyCacheKey =
     hoveredPointRaw && hoveredAnomalyRaw
-      ? `${metricLabel}|${hoveredPointRaw.key}|${hoveredPointRaw.value}|${hoveredAnomalyRaw.causingCategory?.name ?? ''}|${hoveredAnomalyRaw.causingAgent?.name ?? ''}`
+      ? `${metricLabel}|${hoveredPointRaw.key}|${hoveredPointRaw.value}|${hoveredAnomalyRaw.topGroup ?? ''}|${hoveredAnomalyRaw.causingCategory?.name ?? ''}|${hoveredAnomalyRaw.causingAgent?.name ?? ''}|${hoveredAnomalyRaw.sampleSubjects.slice(0, 2).join(',')}`
       : null;
 
   useEffect(() => {

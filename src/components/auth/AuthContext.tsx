@@ -2,6 +2,7 @@ import React, {createContext, useCallback, useContext, useEffect, useMemo, useSt
 import {onAuthStateChanged, signInWithPopup, signOut, type User} from 'firebase/auth';
 import {doc, onSnapshot} from 'firebase/firestore';
 import {auth, db, googleProvider, handleFirestoreError, OperationType} from '../../firebase';
+import {clearSparklineAnomalyCache} from '../charts/DailySparkline';
 import {
   type EffectiveUserAccess,
   isPrimaryOwnerEmail,
@@ -166,6 +167,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({children}) 
     try {
       await signOut(auth);
       setAccess(null);
+      clearSparklineAnomalyCache();
       try {
         for (let i = sessionStorage.length - 1; i >= 0; i--) {
           const key = sessionStorage.key(i);

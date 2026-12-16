@@ -222,8 +222,12 @@ export async function removeAuthorizedUser(rawEmail: string): Promise<void> {
   }
 }
 
+export type RemoteWorkspaceSettings = Partial<AppSettings> & {
+  updatedAt?: string | null;
+};
+
 export function subscribeWorkspaceSettings(
-  onUpdate: (settings: Partial<AppSettings> | null) => void,
+  onUpdate: (settings: RemoteWorkspaceSettings | null) => void,
   onError?: (err: Error) => void
 ): () => void {
   const docPath = `${APP_CONFIG_COLLECTION}/${SETTINGS_DOC_ID}`;
@@ -271,6 +275,7 @@ export function subscribeWorkspaceSettings(
           : {}),
         ...(hiddenViews ? {hiddenViews} : {}),
         hygieneTabMigrated: true,
+        updatedAt: timestampToIso(data.updatedAt),
       });
     },
     (error) => {
