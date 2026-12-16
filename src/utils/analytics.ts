@@ -201,6 +201,294 @@ export function findDefaultCurrentPeriodKey(
   return buckets[buckets.length - 1]?.key ?? null;
 }
 
+export function toLocalDayStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+export interface CalendarPeriodSlot {
+  key: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  tickets: TicketRecord[];
+  ticketCount: number;
+  isCurrentCalendarPeriod: boolean;
+}
+
+export interface ResolvedTimeslice {
+  slots: CalendarPeriodSlot[];
+  activeSlot: CalendarPeriodSlot | null;
+  activeIdx: number;
+  previousSlot: CalendarPeriodSlot | null;
+  currentCalendarKey: string;
+  minTicketDay: string | null;
+  maxTicketDay: string | null;
+  latestSlotWithData: CalendarPeriodSlot | null;
+  isOutsideImportedData: boolean;
+  currStart: string;
+  currEnd: string;
+  timesliceTickets: TicketRecord[];
+}
+
+function stepToNextPeriodDate(date: Date, granularity: Granularity): Date {
+  if (granularity === 'week') {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7, 12, 0, 0);
+  }
+  if (granularity === 'month') {
+    return new Date(date.getFullYear(), date.getMonth() + 1, 15, 12, 0, 0);
+  }
+  return new Date(date.getFullYear(), date.getMonth() + 3, 15, 12, 0, 0);
+}
+
+export function buildCalendarPeriodSlots(
+  tickets: TicketRecord[],
+  granularity: Granularity,
+  referenceDate = new Date()
+): {
+  slots: CalendarPeriodSlot[];
+  minTicketDay: string | null;
+  maxTicketDay: string | null;
+  currentCalendarKey: string;
+} {
+  const currentInfo = getPeriodInfo(referenceDate, granularity);
+  let minCreatedDate: Date | null = null;
+  let maxCreatedDate: Date | null = null;
+  let minTicketDay: string | null = null;
+  let maxTicketDay: string | null = null;
+
+  const grouped = new Map<string, TicketRecord[]>();
+
+  for (const t of tickets) {
+    const d = new Date(t.createdAt);
+    const ts = d.getTime();
+    if (Number.isNaN(ts)) continue;
+    const dayStr = toLocalDayStr(d);
+    if (!minCreatedDate || ts < minCreatedDate.getTime()) minCreatedDate = d;
+    if (!maxCreatedDate || ts > maxCreatedDate.getTime()) maxCreatedDate = d;
+    if (!minTicketDay || dayStr < minTicketDay) minTicketDay = dayStr;
+    if (!maxTicketDay || dayStr > maxTicketDay) maxTicketDay = dayStr;
+
+    const info = getPeriodInfo(d, granularity);
+    const list = grouped.get(info.key);
+    if (list) list.push(t);
+    else grouped.set(info.key, [t]);
+  }
+
+  const startAnchor =
+    minCreatedDate && minCreatedDate.getTime() < referenceDate.getTime()
+      ? minCreatedDate
+      : referenceDate;
+  const endAnchor =
+    maxCreatedDate && maxCreatedDate.getTime() > referenceDate.getTime()
+      ? maxCreatedDate
+      : referenceDate;
+
+  const endInfo = getPeriodInfo(endAnchor, granularity);
+  const slots: CalendarPeriodSlot[] = [];
+  const seenKeys = new Set<string>();
+  let cursor = new Date(
+    startAnchor.getFullYear(),
+    startAnchor.getMonth(),
+    startAnchor.getDate(),
+    12,
+    0,
+    0
+  );
+
+  for (let guard = 0; guard < 360; guard++) {
+    const info = getPeriodInfo(cursor, granularity);
+    if (!seenKeys.has(info.key)) {
+      seenKeys.add(info.key);
+      const slotTickets = grouped.get(info.key) ?? [];
+      slots.push({
+        key: info.key,
+        label: info.label,
+        startDate: info.startDate,
+        endDate: info.endDate,
+        tickets: slotTickets,
+        ticketCount: slotTickets.length,
+        isCurrentCalendarPeriod: info.key === currentInfo.key,
+      });
+    }
+    if (info.key >= endInfo.key) break;
+    cursor = stepToNextPeriodDate(cursor, granularity);
+  }
+
+  return {
+    slots,
+    minTicketDay,
+    maxTicketDay,
+    currentCalendarKey: currentInfo.key,
+  };
+}
+
+export function resolveActiveTimeslice(
+  tickets: TicketRecord[],
+  granularity: Granularity,
+  selectedPeriodKey: string | null,
+  referenceDate = new Date()
+): ResolvedTimeslice {
+  const {slots, minTicketDay, maxTicketDay, currentCalendarKey} = buildCalendarPeriodSlots(
+    tickets,
+    granularity,
+    referenceDate
+  );
+
+  let activeIdx = -1;
+  if (selectedPeriodKey) {
+    activeIdx = slots.findIndex((s) => s.key === selectedPeriodKey);
+  }
+  if (activeIdx < 0) {
+    activeIdx = slots.findIndex((s) => s.key === currentCalendarKey);
+  }
+  if (activeIdx < 0 && slots.length > 0) {
+    activeIdx = slots.length - 1;
+  }
+
+  const activeSlot = activeIdx >= 0 ? slots[activeIdx] : null;
+  const previousSlot = activeIdx > 0 ? slots[activeIdx - 1] : null;
+  const latestSlotWithData =
+    [...slots].reverse().find((s) => s.ticketCount > 0) ?? null;
+
+  const referenceDayStr = toLocalDayStr(referenceDate);
+  const currStart = activeSlot?.startDate ?? referenceDayStr;
+  const isPartialCurrent = Boolean(
+    activeSlot?.isCurrentCalendarPeriod && referenceDayStr < activeSlot.endDate
+  );
+  const currEnd = activeSlot
+    ? isPartialCurrent && referenceDayStr >= currStart
+      ? referenceDayStr
+      : activeSlot.endDate
+    : referenceDayStr;
+
+  const isOutsideImportedData =
+    !activeSlot ||
+    minTicketDay === null ||
+    maxTicketDay === null ||
+    activeSlot.endDate < minTicketDay ||
+    activeSlot.startDate > maxTicketDay;
+
+  const timesliceTickets = activeSlot
+    ? activeSlot.tickets.filter((t) => {
+        const d = new Date(t.createdAt);
+        if (Number.isNaN(d.getTime())) return false;
+        const dayStr = toLocalDayStr(d);
+        return dayStr >= currStart && dayStr <= currEnd;
+      })
+    : [];
+
+  return {
+    slots,
+    activeSlot,
+    activeIdx,
+    previousSlot,
+    currentCalendarKey,
+    minTicketDay,
+    maxTicketDay,
+    latestSlotWithData,
+    isOutsideImportedData,
+    currStart,
+    currEnd,
+    timesliceTickets,
+  };
+}
+
+export interface TimesliceComparison {
+  currStart: string;
+  currEnd: string;
+  currLabel: string;
+  prevStart: string | null;
+  prevEnd: string | null;
+  prevLabel: string | null;
+  prevTickets: TicketRecord[];
+}
+
+function parseUtcDayNoonForRange(dayStr: string): Date {
+  const [y, m, d] = dayStr.split('-').map(Number);
+  return new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12, 0, 0));
+}
+
+function formatComparisonDayRange(startStr: string, endStr: string, fullMonthStyle: boolean): string {
+  const s = parseUtcDayNoonForRange(startStr);
+  const e = parseUtcDayNoonForRange(endStr);
+  const sameYear = s.getUTCFullYear() === e.getUTCFullYear();
+  const sameMonth = sameYear && s.getUTCMonth() === e.getUTCMonth();
+
+  if (fullMonthStyle && sameMonth) {
+    return s.toLocaleString('en-US', {month: 'short', year: 'numeric', timeZone: 'UTC'});
+  }
+  const startMonthShort = s.toLocaleString('en-US', {month: 'short', timeZone: 'UTC'});
+  if (sameMonth) {
+    return `${startMonthShort} ${s.getUTCDate()}–${e.getUTCDate()}`;
+  }
+  const endMonthShort = e.toLocaleString('en-US', {month: 'short', timeZone: 'UTC'});
+  return `${startMonthShort} ${s.getUTCDate()}–${endMonthShort} ${e.getUTCDate()}`;
+}
+
+export function resolveTimesliceComparison(
+  timeslice: ResolvedTimeslice,
+  granularity: Granularity
+): TimesliceComparison {
+  const activeBucket = timeslice.activeSlot;
+  const previousBucket = timeslice.previousSlot;
+  const currStart = timeslice.currStart;
+  const currEnd = timeslice.currEnd;
+
+  const isPartialCurrent = Boolean(
+    activeBucket?.isCurrentCalendarPeriod && currEnd < activeBucket.endDate
+  );
+  const fullMonthView = !isPartialCurrent && granularity === 'month';
+  const currLabel = activeBucket
+    ? granularity === 'quarter' && !isPartialCurrent
+      ? activeBucket.label
+      : formatComparisonDayRange(currStart, currEnd, fullMonthView)
+    : '';
+
+  let prevStart: string | null = null;
+  let prevEnd: string | null = null;
+  let prevLabel: string | null = null;
+  let prevTickets: TicketRecord[] = [];
+
+  if (previousBucket) {
+    prevStart = previousBucket.startDate;
+    if (isPartialCurrent) {
+      const sMs = parseUtcDayNoonForRange(currStart).getTime();
+      const eMs = parseUtcDayNoonForRange(currEnd).getTime();
+      const elapsedDays = Math.max(1, Math.round((eMs - sMs) / 86400_000) + 1);
+      const dt = parseUtcDayNoonForRange(previousBucket.startDate);
+      dt.setUTCDate(dt.getUTCDate() + elapsedDays - 1);
+      const alignedEnd = dt.toISOString().slice(0, 10);
+      prevEnd = alignedEnd < previousBucket.endDate ? alignedEnd : previousBucket.endDate;
+    } else {
+      prevEnd = previousBucket.endDate;
+    }
+
+    prevLabel =
+      granularity === 'quarter' && !isPartialCurrent
+        ? previousBucket.label
+        : formatComparisonDayRange(prevStart, prevEnd, fullMonthView);
+
+    prevTickets = previousBucket.tickets.filter((t) => {
+      const d = new Date(t.createdAt);
+      if (Number.isNaN(d.getTime())) return false;
+      const dayStr = toLocalDayStr(d);
+      return dayStr >= prevStart! && dayStr <= prevEnd!;
+    });
+  }
+
+  return {
+    currStart,
+    currEnd,
+    currLabel,
+    prevStart,
+    prevEnd,
+    prevLabel,
+    prevTickets,
+  };
+}
+
 export function computePercentChange(current: number, previous: number): number | null {
   if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
   if (previous === 0) {

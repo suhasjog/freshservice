@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {RefreshCw} from 'lucide-react';
+import {authorizedFetch} from '../../firebase';
 import type {Granularity, PeriodBucket, TicketRecord} from '../../types/ticket';
 import {
   buildAgentWorkloadMatrix,
@@ -157,7 +158,7 @@ export const AiInsightsPanel: React.FC<AiInsightsPanelProps> = ({
       setLoading(true);
       setErrorMsg(null);
       try {
-        const response = await fetch('/api/ai-insights', {
+        const response = await authorizedFetch('/api/ai-insights', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({digest, forceRefresh: Boolean(options?.forceRefresh)}),

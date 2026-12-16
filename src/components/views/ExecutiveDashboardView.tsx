@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GitCompareArrows,
+  Lock,
 } from 'lucide-react';
 import type {Granularity, TicketRecord} from '../../types/ticket';
 import {
@@ -20,6 +21,7 @@ import {
 } from '../../utils/analytics';
 import {getDefaultWindowSize} from '../ui/PeriodWindowControl';
 import {isTicketActiveStatus, isTicketClosedStatus} from '../../utils/ticketStatus';
+import type {HygieneFilterKind, HygieneOpenAgeBucket} from '../../utils/ticketHygiene';
 import {ExecutiveKpiSummary} from './ExecutiveKpiSummary';
 
 export interface ExecutiveDrilldownPatch {
@@ -34,19 +36,41 @@ export interface ExecutiveDrilldownPatch {
     | '48h_7d'
     | 'over_48h'
     | 'over_7d'
-    | 'breached_open';
+    | 'breached_open'
+    | '0_10d'
+    | '11_30d'
+    | '0_30d'
+    | '31_60d'
+    | '61_90d'
+    | 'over_90d';
   priority?: string;
   priorityGroup?: 'all' | 'urgent_high' | 'medium_low';
   type?: string;
   category?: string;
-  slaOnly?: 'all' | 'breached';
+  source?: string;
+  station?: string;
+  battalion?: string;
+  slaOnly?: 'all' | 'breached' | 'met';
+  hygieneFilter?: HygieneFilterKind;
+  hygieneAgeBucket?: HygieneOpenAgeBucket;
   periodKey?: string;
+  resolvedPeriodKey?: string;
   periodGranularity?: Granularity;
+  dateRange?: {
+    startDate: string;
+    endDate: string;
+    field: 'created' | 'resolved';
+    label: string;
+  };
 }
 
 interface ExecutiveDashboardViewProps {
   tickets: TicketRecord[];
   activeScopeLabel: string;
+  selectedDepartment?: string;
+  onChangeDepartment?: (dept: string) => void;
+  canViewAllDepartments?: boolean;
+  allowedDepartments?: string[];
   onInspectTicket?: (ticket: TicketRecord) => void;
   onDrillToExplorer: (patch: ExecutiveDrilldownPatch) => void;
 }
@@ -58,19 +82,45 @@ type ScorecardSort = 'sla_risk' | 'volume' | 'backlog';
 export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   tickets,
   activeScopeLabel,
+  selectedDepartment,
+  onChangeDepartment,
+  canViewAllDepartments = true,
+  allowedDepartments,
   onDrillToExplorer,
 }) => {
-  const groups = useMemo(
-    () => Array.from(new Set(tickets.map((t) => t.group))).sort((a, b) => a.localeCompare(b)),
-    [tickets]
-  );
+  const groups = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of tickets) {
+      const clean = (t.group || '').trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    }
+    if (allowedDepartments) {
+      for (const dept of allowedDepartments) {
+        const clean = dept.trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (!map.has(key)) map.set(key, clean);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [tickets, allowedDepartments]);
+
+  const isDepartmentLocked = !canViewAllDepartments && groups.length <= 1;
 
   // Executive scope defaults to Current Month + Period-over-Period Comparison
   const [granularity, setGranularity] = useState<Granularity>('month');
   const [scopeMode, setScopeMode] = useState<'period' | 'all'>('period');
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
   const [compareTrends, setCompareTrends] = useState<boolean>(true);
-  const [groupFilter, setGroupFilter] = useState<string>('All');
+  const [internalGroupFilter, setInternalGroupFilter] = useState<string>('All');
+  const rawGroupFilter = selectedDepartment ?? internalGroupFilter;
+  const groupFilter = isDepartmentLocked && groups.length === 1 ? groups[0] : rawGroupFilter;
+  const setGroupFilter = (next: string) => {
+    setInternalGroupFilter(next);
+    onChangeDepartment?.(next);
+  };
 
   // Strategic chart & scorecard controls
   const [trajectoryMode, setTrajectoryMode] = useState<TrajectoryMode>('volume');
@@ -78,13 +128,11 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   const [scorecardSort, setScorecardSort] = useState<ScorecardSort>('sla_risk');
   const [mixMode, setMixMode] = useState<MixMode>('category');
 
-  const groupScopedAllTickets = useMemo(
-    () =>
-      groupFilter === 'All'
-        ? tickets
-        : tickets.filter((t) => t.group === groupFilter),
-    [tickets, groupFilter]
-  );
+  const groupScopedAllTickets = useMemo(() => {
+    if (groupFilter === 'All') return tickets;
+    const target = groupFilter.trim().toLowerCase();
+    return tickets.filter((t) => (t.group || '').trim().toLowerCase() === target);
+  }, [tickets, groupFilter]);
 
   const allBuckets = useMemo(
     () => buildPeriodBuckets(groupScopedAllTickets, granularity),
@@ -431,7 +479,9 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           No Tickets Available
         </h2>
         <p className="text-xs text-md-on-surface-variant">
-          Load or sync Freshservice ticket records to view the Executive Dashboard.
+          {canViewAllDepartments
+            ? 'Load or sync Freshservice ticket records to view the Executive Dashboard.'
+            : `No Freshservice ticket records are currently available for ${activeScopeLabel}.`}
         </p>
       </div>
     );
@@ -456,10 +506,16 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-md-on-surface-variant">
             <span className="font-semibold text-md-primary">
-              Executive Dashboard
+              {groupFilter === 'All' ? 'Executive Dashboard' : `Executive Dashboard - ${groupFilter}`}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{groupFilter === 'All' ? activeScopeLabel : groupFilter}</span>
+            <span>
+              {groupFilter === 'All'
+                ? canViewAllDepartments
+                  ? 'All Departments'
+                  : 'Assigned Departments'
+                : groupFilter}
+            </span>
             <span aria-hidden="true">·</span>
             <span
               className={`font-medium ${
@@ -474,7 +530,9 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             </span>
           </div>
           <h2 className="mt-1 text-2xl font-display font-bold tracking-tight text-md-on-surface">
-            IT Service Delivery &amp; SLA Posture
+            {groupFilter === 'All'
+              ? 'IT Service Delivery & SLA Posture'
+              : `${groupFilter} Service Delivery & SLA Posture`}
           </h2>
         </div>
 
@@ -582,22 +640,38 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <span>Compare</span>
           </button>
 
-          <select
-            aria-label="Filter Executive Dashboard by group"
-            value={groupFilter}
-            onChange={(e) => {
-              setGroupFilter(e.target.value);
-              setSelectedPeriodKey(null);
-            }}
-            className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface"
-          >
-            <option value="All">All Groups</option>
-            {groups.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
+          {isDepartmentLocked ? (
+            <span
+              title="Scoped to your assigned department"
+              className="inline-flex items-center gap-1.5 text-xs font-medium bg-md-surface-container/75 border border-md-outline-variant/80 rounded-full px-3 py-1.5 text-md-on-surface-variant whitespace-nowrap"
+            >
+              <Lock className="w-3 h-3 shrink-0" />
+              <span className="max-w-[180px] truncate">{groups[0] ?? activeScopeLabel}</span>
+            </span>
+          ) : (
+            <select
+              aria-label="Filter Executive Dashboard by department"
+              value={groupFilter}
+              onChange={(e) => {
+                setGroupFilter(e.target.value);
+                setSelectedPeriodKey(null);
+              }}
+              className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface"
+            >
+              {(canViewAllDepartments || groups.length > 1) && (
+                <option value="All">
+                  {canViewAllDepartments
+                    ? 'All Departments'
+                    : `All Assigned Departments (${groups.length})`}
+                </option>
+              )}
+              {groups.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          )}
 
           <button
             type="button"
@@ -1129,7 +1203,9 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
           )}
 
           <div className="pt-2 border-t border-md-outline-variant/50 text-xs text-md-on-surface-variant flex items-center justify-between gap-2">
-            <span>{groupScorecard.length} active groups</span>
+            <span>
+              {groupScorecard.length} active {groupScorecard.length === 1 ? 'group' : 'groups'}
+            </span>
             <span>Click any group row to inspect tickets</span>
           </div>
         </section>

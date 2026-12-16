@@ -1,0 +1,259 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.size() >= 5
+        && request.auth.token.email.size() <= 128;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidEmailString(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 128
+        && val.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$')
+        && !val.matches('.*\\.\\..*');
+    }
+
+    function isValidEmailId(id) {
+      return isValidEmailString(id);
+    }
+
+    function isValidUid(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    function isValidDepartmentName(val) {
+      return val is string && val.size() >= 1 && val.size() <= 80;
+    }
+
+    function isPrimaryOwner() {
+      return isVerifiedUser() && callerEmail() == 'sujog@cccfpd.org';
+    }
+
+    function callerUserDocPath() {
+      return /databases/$(database)/documents/authorizedUsers/$(callerEmail());
+    }
+
+    function isAuthorizedUser() {
+      return isPrimaryOwner() || (isVerifiedUser() && exists(callerUserDocPath()));
+    }
+
+    function isAdmin() {
+      return isPrimaryOwner()
+        || (
+          isVerifiedUser()
+          && exists(callerUserDocPath())
+          && get(callerUserDocPath()).data.role == 'admin'
+        );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidAuthorizedUser(data, docEmail) {
+      return data.keys().hasAll([
+          'email',
+          'displayName',
+          'role',
+          'allDepartments',
+          'departments',
+          'addedByEmail',
+          'addedByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email',
+          'displayName',
+          'role',
+          'allDepartments',
+          'departments',
+          'addedByEmail',
+          'addedByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidEmailString(data.email)
+        && data.email == docEmail
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.role is string
+        && data.role in ['admin', 'user']
+        && data.allDepartments is bool
+        && data.departments is list
+        && data.departments.size() <= 50
+        && (
+          (data.allDepartments == true && data.departments.size() == 0)
+          || (
+            data.allDepartments == false
+            && data.departments.size() >= 1
+            && isValidDepartmentName(data.departments[0])
+            && isValidDepartmentName(data.departments[data.departments.size() - 1])
+          )
+        )
+        && isValidEmailString(data.addedByEmail)
+        && isValidUid(data.addedByUid)
+        && isValidUid(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSettings(data) {
+      return data.keys().hasAll([
+          'anomalyDetectionEnabled',
+          'anomalySensitivity',
+          'criticalVolumeAlertEnabled',
+          'criticalVolumeThreshold',
+          'freshserviceDomain',
+          'hiddenViews',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && data.keys().hasOnly([
+          'anomalyDetectionEnabled',
+          'anomalySensitivity',
+          'criticalVolumeAlertEnabled',
+          'criticalVolumeThreshold',
+          'freshserviceDomain',
+          'hiddenViews',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && data.anomalyDetectionEnabled is bool
+        && data.anomalySensitivity is string
+        && data.anomalySensitivity in ['sensitive', 'standard', 'strict']
+        && data.criticalVolumeAlertEnabled is bool
+        && data.criticalVolumeThreshold is int
+        && data.criticalVolumeThreshold >= 1
+        && data.criticalVolumeThreshold <= 1000000
+        && data.freshserviceDomain is string
+        && data.freshserviceDomain.size() <= 120
+        && data.hiddenViews is list
+        && data.hiddenViews.size() <= 6
+        && data.hiddenViews.hasOnly([
+          'overview',
+          'simple',
+          'executive',
+          'workload',
+          'forecast',
+          'hygiene',
+          'explorer'
+        ])
+        && data.updatedAt is timestamp
+        && isValidUid(data.updatedByUid);
+    }
+
+    // ---------- Authorized Users Allowlist ----------
+    match /authorizedUsers/{email} {
+      // Users can read only their own allowlist entry; admins can read any entry.
+      allow get: if isVerifiedUser()
+        && isValidEmailId(email)
+        && (callerEmail() == email || isAdmin());
+
+      // Only admins can enumerate approved users.
+      allow list: if isAdmin();
+
+      // Only admins can invite/add users; primary owner entry is immutable/bootstrapped.
+      allow create: if isVerifiedUser()
+        && isValidEmailId(email)
+        && email != 'sujog@cccfpd.org'
+        && isValidAuthorizedUser(incoming(), email)
+        && incoming().addedByEmail == callerEmail()
+        && incoming().addedByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      // Only admins can update role/name/department access; immutable fields locked; no self-demotion.
+      allow update: if isVerifiedUser()
+        && isValidEmailId(email)
+        && email != 'sujog@cccfpd.org'
+        && isValidAuthorizedUser(incoming(), email)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'role',
+          'allDepartments',
+          'departments',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && incoming().email == existing().email
+        && incoming().addedByEmail == existing().addedByEmail
+        && incoming().addedByUid == existing().addedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (email != callerEmail() || incoming().role == existing().role)
+        && isAdmin();
+
+      // Only admins can remove other users; primary owner and self cannot be deleted.
+      allow delete: if isVerifiedUser()
+        && isValidEmailId(email)
+        && email != 'sujog@cccfpd.org'
+        && email != callerEmail()
+        && isAdmin();
+    }
+
+    // ---------- Singleton Shared Workspace Settings ----------
+    match /appConfig/{configId} {
+      allow get: if isVerifiedUser()
+        && configId == 'settings'
+        && isAuthorizedUser();
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && configId == 'settings'
+        && isValidWorkspaceSettings(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && configId == 'settings'
+        && isValidWorkspaceSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'anomalyDetectionEnabled',
+          'anomalySensitivity',
+          'criticalVolumeAlertEnabled',
+          'criticalVolumeThreshold',
+          'freshserviceDomain',
+          'hiddenViews',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow delete: if false;
+    }
+  }
+}

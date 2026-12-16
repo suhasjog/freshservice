@@ -190,6 +190,7 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
 
     const subject = pickField(item, ['subject', 'title', 'summary']) || `Ticket #${id}`;
     const priority = normalizePriority(pickField(item, ['priority']));
+    const rawStateField = pickField(item, ['state', 'ticketstate', 'slastate']);
     const status = normalizeStatus(pickField(item, ['statusname', 'statuslabel', 'status', 'state']));
     const type = normalizeType(pickField(item, ['type', 'tickettype']));
     const category = pickField(item, ['category', 'subcategory', 'itemcategory']) || 'General IT';
@@ -244,9 +245,7 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
       pickField(item, ['resolvedtime', 'resolvedat', 'closedtime', 'closedat'])
     );
     const slaTargetHours = slaTargetForPriority(priority);
-    const dueByDate =
-      parseDateSafe(pickField(item, ['duebytime', 'dueby', 'duedate'])) ||
-      new Date(createdDate.getTime() + slaTargetHours * 3600_000);
+    const dueByDate = parseDateSafe(pickField(item, ['duebytime', 'dueby', 'duedate']));
 
     const parsedResHrs = parseDurationHours(
       pickField(item, ['resolutiontimeinhrs', 'resolutionhours', 'resolutiontime'])
@@ -267,20 +266,82 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
     const firstResponseHours = parsedFrHrs ?? computedFrHrs;
 
     const statusClosed = isTicketClosedStatus(status);
+    const hasEscalatedFlag = typeof item.is_escalated === 'boolean';
     const slaRaw = (pickField(item, ['slabreached', 'resolutionslastatus', 'slastatus']) || '').toLowerCase();
     const slaBreached = slaRaw
       ? slaRaw.includes('true') || slaRaw.includes('breach') || slaRaw.includes('violat') || slaRaw === 'yes'
       : resolvedDate
-        ? resolvedDate.getTime() > dueByDate.getTime()
-        : !statusClosed && Date.now() > dueByDate.getTime();
+        ? dueByDate !== null
+          ? resolvedDate.getTime() > dueByDate.getTime()
+          : Boolean(item.is_escalated)
+        : !statusClosed &&
+          (hasEscalatedFlag
+            ? Boolean(item.is_escalated)
+            : dueByDate !== null && Date.now() > dueByDate.getTime());
 
     const reopenedRaw = pickField(item, ['reopenedcount', 'reopened']);
     const reopenedCount = reopenedRaw ? Number.parseInt(reopenedRaw, 10) || 0 : 0;
+
+    const rawDescription =
+      pickField(item, ['descriptiontext', 'description', 'ticketdescription', 'details']) || '';
+    const cleanDescription = rawDescription
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 600);
+
+    const RESOLUTION_NOTE_KEYS = [
+      'resolutionnotes',
+      'resolutionnoteshtml',
+      'resolutionnote',
+      'resolutiontext',
+      'resolutiondescription',
+      'resolution',
+      'resolutioncode',
+      'closurenote',
+      'closureremarks',
+    ];
+    const hasResolutionField = Object.keys(item).some((k) =>
+      RESOLUTION_NOTE_KEYS.includes(normalizeHeader(k))
+    );
+    const rawResNotes = pickField(item, RESOLUTION_NOTE_KEYS) || '';
+    const cleanResolutionNotes = rawResNotes
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 600);
+
+    const combinedText = `${subject} ${cleanDescription}`;
+    const rawStation =
+      pickField(item, ['station', 'firestation', 'location', 'site', 'facility', 'department', 'requesterdepartment']) ||
+      (rawRequesterObj ? String(rawRequesterObj.location_name || rawRequesterObj.department_name || '').trim() : '');
+    const stationMatch =
+      rawStation ||
+      combinedText.match(/\b(?:Station|Stn\.?)\s*#?\s*(\d{1,3}|[A-Z]\d?)\b/i)?.[0] ||
+      (/\bHQ\b|headquarters|training\s+center/i.test(combinedText) ? 'HQ / Admin' : '');
+    const rawBattalion =
+      pickField(item, ['battalion', 'battalionname', 'division', 'district']) || '';
+    const battalionMatch =
+      rawBattalion ||
+      `${rawStation} ${combinedText}`.match(/\b(?:Battalion|Batt\.?|Bn\.?)\s*#?\s*(\d{1,2})\b/i)?.[0] ||
+      '';
+
+    const isOverdueFallback =
+      !statusClosed &&
+      (hasEscalatedFlag
+        ? Boolean(item.is_escalated)
+        : slaBreached || (dueByDate !== null && Date.now() > dueByDate.getTime()));
+    const state = rawStateField || (isOverdueFallback ? 'Overdue' : status);
 
     mapped.push({
       id,
       subject,
       status,
+      state,
       priority,
       type,
       category,
@@ -296,12 +357,16 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
         (statusClosed
           ? new Date(createdDate.getTime() + (resolutionHours ?? 4) * 3600_000).toISOString()
           : null),
-      dueBy: dueByDate.toISOString(),
+      dueBy: dueByDate ? dueByDate.toISOString() : '',
       firstResponseHours,
       resolutionHours,
       slaTargetHours,
       slaBreached,
       reopenedCount,
+      ...(hasResolutionField ? {resolutionNotes: cleanResolutionNotes || null} : {}),
+      ...(cleanDescription ? {description: cleanDescription} : {}),
+      ...(stationMatch ? {station: stationMatch.replace(/^Stn\.?\s*/i, 'Station ')} : {}),
+      ...(battalionMatch ? {battalion: battalionMatch.replace(/^(?:Batt\.?|Bn\.?)\s*/i, 'Battalion ')} : {}),
     });
   });
 
@@ -317,6 +382,7 @@ export function exportTicketsToCsv(tickets: TicketRecord[]): string {
     'Ticket ID',
     'Subject',
     'Status',
+    'State',
     'Priority',
     'Type',
     'Category',
@@ -331,6 +397,7 @@ export function exportTicketsToCsv(tickets: TicketRecord[]): string {
     'Due by time',
     'Resolution time (in hrs)',
     'SLA breached',
+    'Resolution Notes',
   ];
 
   const escapeCell = (val: string | number | boolean | null) => {
@@ -348,6 +415,7 @@ export function exportTicketsToCsv(tickets: TicketRecord[]): string {
         t.id,
         t.subject,
         t.status,
+        t.state ?? t.status,
         t.priority,
         t.type,
         t.category,
@@ -362,6 +430,7 @@ export function exportTicketsToCsv(tickets: TicketRecord[]): string {
         t.dueBy,
         t.resolutionHours ?? '',
         t.slaBreached ? 'Yes' : 'No',
+        t.resolutionNotes ?? '',
       ]
         .map(escapeCell)
         .join(',')

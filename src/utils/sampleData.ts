@@ -134,6 +134,16 @@ const REQUESTERS: Array<{name: string; email: string}> = [
   {name: 'Noah Gallagher', email: 'noah.gallagher@acme-it.org'},
 ];
 
+const IT_STATION_SEEDS = [
+  {station: 'HQ / Admin', battalion: 'Headquarters', weight: 2.3},
+  {station: 'Station 85', battalion: 'Battalion 8', weight: 1.45},
+  {station: 'Station 6', battalion: 'Battalion 1', weight: 1.25},
+  {station: 'Station 14', battalion: 'Battalion 2', weight: 1.1},
+  {station: 'Station 42', battalion: 'Battalion 4', weight: 1.0},
+  {station: 'Station 70', battalion: 'Battalion 7', weight: 0.9},
+  {station: 'Station 9', battalion: 'Battalion 1', weight: 0.85},
+];
+
 function slaHours(priority: TicketPriority): number {
   switch (priority) {
     case 'Urgent':
@@ -160,10 +170,22 @@ function pickWeighted<T extends {weight: number}>(items: T[], r: () => number): 
 export function generateSampleFreshserviceTickets(): TicketRecord[] {
   const rng = createRng(20261123);
   const tickets: TicketRecord[] = [];
-  // 52 full prior weeks + active Current Week (W48, Mon Nov 23 – Tue Nov 24, 2026)
-  // Covers 53 ISO weeks, 13 calendar months (Nov 2025 – Nov 2026), and 5 quarters (Q4 2025 – Q4 2026)
-  const referenceNow = new Date('2026-11-24T13:15:00-08:00').getTime();
-  const startMonday = new Date('2025-11-24T08:00:00-08:00').getTime();
+  // Anchor to current hour so Current Week/Month/Quarter and open ticket ages match today's date
+  const nowDate = new Date();
+  nowDate.setMinutes(15, 0, 0);
+  const referenceNow = nowDate.getTime();
+  // Monday of the week 52 weeks prior
+  const currentDay = nowDate.getDay() || 7;
+  const currentMonday = new Date(
+    nowDate.getFullYear(),
+    nowDate.getMonth(),
+    nowDate.getDate() - (currentDay - 1),
+    8,
+    0,
+    0,
+    0
+  );
+  const startMonday = currentMonday.getTime() - 52 * 7 * 86400_000;
   const totalWeeks = 53;
   let ticketId = 13501;
 
@@ -178,15 +200,13 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
       15,
       Math.round(trendBase + seasonalWave + surgeBoost + (rng() - 0.5) * 4)
     );
-    const weekCount = isCurrentPartialWeek ? Math.max(14, Math.round(rawWeekCount * 0.58)) : rawWeekCount;
+    const weekCount = isCurrentPartialWeek ? Math.max(10, Math.round(rawWeekCount * 0.52)) : rawWeekCount;
 
     for (let i = 0; i < weekCount; i++) {
       // Skew arrivals toward Mon-Wed (day offsets 0..4, light weekend traffic)
       const dayRoll = rng();
       const dayOffset = isCurrentPartialWeek
-        ? dayRoll < 0.62
-          ? 0
-          : 1
+        ? Math.min(Math.max(0, currentDay - 1), dayRoll < 0.62 ? 0 : 1)
         : dayRoll < 0.27
           ? 0
           : dayRoll < 0.51
@@ -277,19 +297,26 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
       const reopenedCount = rng() < 0.045 && ageHours > 24 ? 1 : 0;
 
       const requesterSeed = REQUESTERS[Math.floor(rng() * REQUESTERS.length)];
+      const itLocationSeed = pickWeighted(IT_STATION_SEEDS, rng);
+      const isClosedTicket = status === 'Closed' || status === 'Resolved';
+      const isUnassignedActive = !isClosedTicket && rng() < 0.11;
+      const hasResNotes = isClosedTicket && rng() > 0.11;
 
       tickets.push({
         id: ticketId++,
         subject,
         status,
+        state: !resolvedMs && slaBreached ? 'Overdue' : status,
         priority,
         type: cat.type,
         category: cat.name,
-        agent: agentSeed.name,
+        agent: isUnassignedActive ? 'Unassigned' : agentSeed.name,
         group: agentSeed.group,
         source: SOURCES[Math.floor(rng() * SOURCES.length)],
         requester: requesterSeed.name,
         requesterEmail: requesterSeed.email,
+        station: itLocationSeed.station,
+        battalion: itLocationSeed.battalion,
         createdAt: new Date(createdMs).toISOString(),
         firstResponseAt: firstResponseMs <= referenceNow ? new Date(firstResponseMs).toISOString() : null,
         resolvedAt: resolvedMs ? new Date(resolvedMs).toISOString() : null,
@@ -299,6 +326,241 @@ export function generateSampleFreshserviceTickets(): TicketRecord[] {
         slaTargetHours: targetSla,
         slaBreached,
         reopenedCount,
+        resolutionNotes: hasResNotes
+          ? 'Completed troubleshooting steps and verified resolution with requester.'
+          : null,
+      });
+    }
+  }
+
+  // Generate realistic Facilities Division tickets (group: 'Facilities') spanning 53 weeks
+  const facRng = createRng(20261210);
+  const facilitiesAgents = [
+    {name: 'Facilities Tech 1', weight: 1.38},
+    {name: 'Facilities Tech 2', weight: 1.14},
+    {name: 'Facilities Tech 3', weight: 0.96},
+    {name: 'Facilities Coordinator', weight: 0.72},
+  ];
+  const facilitiesStations = [
+    {station: 'Station 85', battalion: 'Battalion 8', weight: 1.9},
+    {station: 'Station 6', battalion: 'Battalion 1', weight: 1.25},
+    {station: 'Station 14', battalion: 'Battalion 2', weight: 1.15},
+    {station: 'Station 42', battalion: 'Battalion 4', weight: 1.0},
+    {station: 'Station 70', battalion: 'Battalion 7', weight: 0.95},
+    {station: 'Station 9', battalion: 'Battalion 1', weight: 0.85},
+    {station: 'HQ / Admin', battalion: 'Headquarters', weight: 0.8},
+  ];
+  const facilitiesIssues: Array<{
+    weight: number;
+    type: TicketType;
+    priority: TicketPriority;
+    templates: Array<{subject: string; description: string}>;
+  }> = [
+    {
+      weight: 0.34,
+      type: 'Incident',
+      priority: 'High',
+      templates: [
+        {
+          subject: 'HVAC unit blowing warm air in dayroom',
+          description:
+            'Dayroom HVAC rooftop package unit compressor tripping thermal overload; indoor temp reached 81F despite thermostat reset.',
+        },
+        {
+          subject: 'Sleeping quarters thermostat unresponsive',
+          description:
+            'Dorm wing HVAC zone damper stuck closed and wall thermostat screen blank after overnight power dip.',
+        },
+        {
+          subject: 'HVAC condenser fan noise & cooling loss',
+          description:
+            'Loud bearing rattle from west HVAC condenser followed by warm airflow in turnout and office areas.',
+        },
+      ],
+    },
+    {
+      weight: 0.27,
+      type: 'Incident',
+      priority: 'Urgent',
+      templates: [
+        {
+          subject: 'Apparatus bay door #2 reversing mid-close',
+          description:
+            'Roll-up apparatus bay door #2 reverses halfway down; photo-eye safety sensor bracket bent and wiring loose.',
+        },
+        {
+          subject: 'Bay door #1 torsion spring tension warning',
+          description:
+            'Engine bay roll-up door hesitating during morning check; contractor inspection requested for torsion spring and motor drive.',
+        },
+        {
+          subject: 'Security gate keypad unresponsive for apparatus entry',
+          description:
+            'East apparatus apron gate keypad intermittently fails to trigger hydraulic arm during response.',
+        },
+      ],
+    },
+    {
+      weight: 0.21,
+      type: 'Service Request',
+      priority: 'Medium',
+      templates: [
+        {
+          subject: 'Kitchen sink slow drain & grease trap backup',
+          description:
+            'Double-basin station kitchen sink draining slowly with odor near floor cleanout; needs plumber snaking and trap service.',
+        },
+        {
+          subject: 'Restroom shower mixing valve leak',
+          description:
+            'Bunkroom shower mixing valve dripping continuously and fluctuating hot water pressure.',
+        },
+        {
+          subject: 'Water heater pilot fault in utility closet',
+          description:
+            'Commercial gas water heater locked out with ignition fault code; crew had lukewarm water this morning.',
+        },
+      ],
+    },
+    {
+      weight: 0.18,
+      type: 'Service Request',
+      priority: 'Low',
+      templates: [
+        {
+          subject: 'Apparatus bay high-bay LED fixture flickering',
+          description:
+            'Two overhead LED fixtures above Truck bay flicker continuously; driver replacement needed via lift.',
+        },
+        {
+          subject: 'Backup generator weekly transfer test warning',
+          description:
+            'Generator controller logged coolant level sensor warning during Tuesday load test; awaiting vendor inspection.',
+        },
+        {
+          subject: 'Roof flashing drip near extractor vent',
+          description:
+            'Minor ceiling tile stain below exhaust extractor curb following heavy rain; roof contractor patch needed.',
+        },
+      ],
+    },
+  ];
+
+  let facId = 24101;
+  for (let weekIdx = 0; weekIdx < totalWeeks; weekIdx++) {
+    const isCurrentPartialWeek = weekIdx === totalWeeks - 1;
+    const isRecent12Weeks = weekIdx >= totalWeeks - 12;
+    const baseCount = isRecent12Weeks ? 9 : 7;
+    const wave = Math.round(Math.sin(weekIdx * 0.7) * 2 + (facRng() - 0.5) * 3);
+    const rawCount = Math.max(4, baseCount + wave);
+    const count = isCurrentPartialWeek ? Math.max(4, Math.round(rawCount * 0.55)) : rawCount;
+
+    for (let i = 0; i < count; i++) {
+      const daySpan = isCurrentPartialWeek ? Math.max(1, currentDay) : 7;
+      const dayOffset = Math.floor(facRng() * daySpan);
+      const hourOffset = 7 + Math.floor(facRng() * 10);
+      const minuteOffset = Math.floor(facRng() * 60);
+      const createdMs =
+        startMonday +
+        weekIdx * 7 * 86400_000 +
+        dayOffset * 86400_000 +
+        hourOffset * 3600_000 +
+        minuteOffset * 60_000;
+
+      if (createdMs > referenceNow) continue;
+
+      const ageDays = (referenceNow - createdMs) / (24 * 3600_000);
+      // Station 85 has elevated HVAC repeat requests in recent 2 months
+      const stationSeed =
+        ageDays <= 62 && facRng() < 0.24
+          ? facilitiesStations[0]
+          : pickWeighted(facilitiesStations, facRng);
+
+      const issueGroup =
+        stationSeed.station === 'Station 85' && ageDays <= 62 && facRng() < 0.55
+          ? facilitiesIssues[0]
+          : pickWeighted(facilitiesIssues, facRng);
+      const tpl = issueGroup.templates[Math.floor(facRng() * issueGroup.templates.length)];
+      const agentSeed = pickWeighted(facilitiesAgents, facRng);
+      const requesterSeed = REQUESTERS[Math.floor(facRng() * REQUESTERS.length)];
+
+      // Target open-ticket age distribution matching real Facilities backlog:
+      // ~20 open in 0-30d, ~8 in 31-60d, ~5 in 61-90d, ~4 in 90+d
+      let keepOpen = false;
+      if (ageDays <= 14) keepOpen = facRng() < 0.56;
+      else if (ageDays <= 30) keepOpen = facRng() < 0.32;
+      else if (ageDays <= 60) keepOpen = facRng() < 0.21;
+      else if (ageDays <= 90) keepOpen = facRng() < 0.14;
+      else if (ageDays <= 140) keepOpen = facRng() < 0.08;
+
+      const frHours = Number((2.2 + facRng() * 8.4).toFixed(2));
+      const frMs = createdMs + frHours * 3600_000;
+
+      let status: TicketStatus = 'Resolved';
+      let resolvedMs: number | null = null;
+      let resHours: number | null = null;
+
+      if (keepOpen) {
+        status =
+          ageDays > 60
+            ? 'Waiting for Third Party'
+            : facRng() < 0.45
+              ? 'In Progress'
+              : facRng() < 0.72
+                ? 'Pending'
+                : 'Open';
+      } else {
+        const resDays = 3.5 + facRng() * 11.5;
+        const candidateResolved = createdMs + resDays * 24 * 3600_000;
+        if (candidateResolved > referenceNow) {
+          status = 'In Progress';
+        } else {
+          resolvedMs = candidateResolved;
+          resHours = Number((resDays * 24).toFixed(2));
+          status = ageDays < 45 && facRng() < 0.65 ? 'Resolved' : 'Closed';
+        }
+      }
+
+      const targetSla = slaHours(issueGroup.priority);
+      const dueByMs = createdMs + targetSla * 3600_000;
+      const slaBreached = resolvedMs ? resolvedMs > dueByMs : referenceNow > dueByMs;
+      const agingNote =
+        keepOpen && ageDays > 60
+          ? ' Waiting on specialty contractor scheduling and replacement parts delivery.'
+          : '';
+
+      const isClosedFac = status === 'Closed' || status === 'Resolved';
+      const isUnassignedFac = !isClosedFac && facRng() < 0.14;
+      const hasFacResNotes = isClosedFac && facRng() > 0.12;
+
+      tickets.push({
+        id: facId++,
+        subject: `${stationSeed.station}: ${tpl.subject}`,
+        description: `${stationSeed.station} (${stationSeed.battalion}) — ${tpl.description}${agingNote}`,
+        station: stationSeed.station,
+        battalion: stationSeed.battalion,
+        status,
+        state: keepOpen && slaBreached ? 'Overdue' : status,
+        priority: issueGroup.priority,
+        type: issueGroup.type,
+        category: 'Facilities',
+        agent: isUnassignedFac ? 'Unassigned' : agentSeed.name,
+        group: 'Facilities',
+        source: SOURCES[Math.floor(facRng() * SOURCES.length)],
+        requester: requesterSeed.name,
+        requesterEmail: requesterSeed.email,
+        createdAt: new Date(createdMs).toISOString(),
+        firstResponseAt: frMs <= referenceNow ? new Date(frMs).toISOString() : null,
+        resolvedAt: resolvedMs ? new Date(resolvedMs).toISOString() : null,
+        dueBy: new Date(dueByMs).toISOString(),
+        firstResponseHours: frMs <= referenceNow ? frHours : null,
+        resolutionHours: resHours,
+        slaTargetHours: targetSla,
+        slaBreached,
+        reopenedCount: facRng() < 0.04 && ageDays > 3 ? 1 : 0,
+        resolutionNotes: hasFacResNotes
+          ? 'Repaired on site and confirmed normal operation with station captain.'
+          : null,
       });
     }
   }

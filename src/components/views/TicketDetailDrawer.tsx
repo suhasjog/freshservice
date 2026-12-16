@@ -81,6 +81,18 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
               <div className="mt-1 font-semibold text-md-on-surface">{ticket.status}</div>
             </div>
             <div>
+              <div className="text-md-on-surface-variant">State</div>
+              <div
+                className={`mt-1 font-semibold ${
+                  (ticket.state || ticket.status).toLowerCase().includes('overdue')
+                    ? 'text-md-error'
+                    : 'text-md-on-surface'
+                }`}
+              >
+                {ticket.state || ticket.status}
+              </div>
+            </div>
+            <div>
               <div className="text-md-on-surface-variant">Priority</div>
               <div
                 className={`mt-1 font-semibold ${
@@ -110,6 +122,42 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
               <div className="text-md-on-surface-variant">Channel</div>
               <div className="mt-1 font-medium text-md-on-surface">{ticket.source}</div>
             </div>
+            {(ticket.station || ticket.battalion) && (
+              <div className="col-span-2 pt-2 border-t border-md-outline-variant/40 grid grid-cols-2 gap-4">
+                {ticket.station && (
+                  <div>
+                    <div className="text-md-on-surface-variant">Station / Location</div>
+                    <div className="mt-1 font-medium text-md-on-surface">{ticket.station}</div>
+                  </div>
+                )}
+                {ticket.battalion && (
+                  <div>
+                    <div className="text-md-on-surface-variant">Battalion</div>
+                    <div className="mt-1 font-medium text-md-on-surface">{ticket.battalion}</div>
+                  </div>
+                )}
+              </div>
+            )}
+            {ticket.description && (
+              <div className="col-span-2 pt-2 border-t border-md-outline-variant/40">
+                <div className="text-md-on-surface-variant">Description</div>
+                <p className="mt-1 text-md-on-surface leading-relaxed">{ticket.description}</p>
+              </div>
+            )}
+            {ticket.resolutionNotes !== undefined && (
+              <div className="col-span-2 pt-2 border-t border-md-outline-variant/40">
+                <div className="text-md-on-surface-variant">Resolution Notes</div>
+                {ticket.resolutionNotes && ticket.resolutionNotes.trim() ? (
+                  <p className="mt-1 text-md-on-surface leading-relaxed">
+                    {ticket.resolutionNotes}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-md-error font-medium">
+                    No resolution notes recorded
+                  </p>
+                )}
+              </div>
+            )}
             <div className="col-span-2 pt-2 border-t border-md-outline-variant/40">
               <div className="text-md-on-surface-variant">Requester</div>
               <div className="mt-1 font-semibold text-md-on-surface">{ticket.requester}</div>
@@ -158,7 +206,7 @@ export const TicketDetailDrawer: React.FC<TicketDetailDrawerProps> = ({
             <div className="flex justify-between py-1.5 border-b border-md-outline-variant/40">
               <span className="text-md-on-surface-variant">Due By</span>
               <span className="font-mono tabular-nums text-md-on-surface-variant">
-                {new Date(ticket.dueBy).toLocaleString()}
+                {ticket.dueBy ? new Date(ticket.dueBy).toLocaleString() : '—'}
               </span>
             </div>
             <div className="flex justify-between py-1.5">

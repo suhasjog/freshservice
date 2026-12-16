@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {ChevronDown, Filter, Search, X} from 'lucide-react';
+import {ChevronDown, Filter, Lock, Search, X} from 'lucide-react';
 
 export interface MultiSelectOption {
   value: string;
@@ -14,6 +14,8 @@ interface ExcelMultiSelectFilterProps {
   selectedValues: string[] | null; // null = all values selected (no filter active)
   onChange: (next: string[] | null) => void;
   alignRight?: boolean;
+  disabled?: boolean;
+  lockedTitle?: string;
 }
 
 export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
@@ -24,11 +26,19 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
   selectedValues,
   onChange,
   alignRight = false,
+  disabled = false,
+  lockedTitle,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (disabled && isOpen) {
+      setIsOpen(false);
+    }
+  }, [disabled, isOpen]);
 
   const allOptionValues = useMemo(() => options.map((o) => o.value), [options]);
 
@@ -126,26 +136,42 @@ export const ExcelMultiSelectFilter: React.FC<ExcelMultiSelectFilterProps> = ({
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        aria-label={`Global filter by ${label.toLowerCase()}`}
-        className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-full px-3 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-md-primary ${
-          isFiltered
-            ? 'bg-md-secondary-container border-transparent text-md-on-secondary-container hover:brightness-95 dark:hover:brightness-110'
-            : 'bg-md-surface-lowest border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) setIsOpen((prev) => !prev);
+        }}
+        title={disabled ? lockedTitle : undefined}
+        aria-haspopup={disabled ? undefined : 'listbox'}
+        aria-expanded={disabled ? undefined : isOpen}
+        aria-label={
+          disabled
+            ? lockedTitle || `${label} locked to ${buttonText}`
+            : `Global filter by ${label.toLowerCase()}`
+        }
+        className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-full px-3 py-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-md-primary ${
+          disabled
+            ? 'bg-md-surface-container/75 border-md-outline-variant/80 text-md-on-surface-variant cursor-default'
+            : isFiltered
+              ? 'bg-md-secondary-container border-transparent text-md-on-secondary-container hover:brightness-95 dark:hover:brightness-110 cursor-pointer'
+              : 'bg-md-surface-lowest border-md-outline-variant text-md-on-surface hover:bg-md-surface-container cursor-pointer'
         }`}
       >
-        {isFiltered && <Filter className="w-3 h-3 text-md-primary shrink-0" />}
-        <span className="max-w-[160px] truncate">{buttonText}</span>
-        <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 transition-transform ${
-            isOpen ? 'rotate-180' : ''
-          } ${isFiltered ? 'text-md-on-secondary-container' : 'text-md-on-surface-variant'}`}
-        />
+        {disabled ? (
+          <Lock className="w-3 h-3 text-md-on-surface-variant shrink-0" />
+        ) : (
+          isFiltered && <Filter className="w-3 h-3 text-md-primary shrink-0" />
+        )}
+        <span className="max-w-[180px] truncate">{buttonText}</span>
+        {!disabled && (
+          <ChevronDown
+            className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+              isOpen ? 'rotate-180' : ''
+            } ${isFiltered ? 'text-md-on-secondary-container' : 'text-md-on-surface-variant'}`}
+          />
+        )}
       </button>
 
-      {isOpen && (
+      {isOpen && !disabled && (
         <div
           className={`absolute top-full mt-2 z-40 w-72 bg-md-surface-lowest dark:bg-md-surface-high border border-md-outline-variant rounded-2xl shadow-lg p-3.5 text-left ${
             alignRight ? 'right-0' : 'left-0'

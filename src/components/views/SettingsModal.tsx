@@ -1,14 +1,39 @@
 import React, {useEffect, useState} from 'react';
-import {Activity, AlertTriangle, CheckCircle2, Moon, RotateCcw, SlidersHorizontal, Sun, X} from 'lucide-react';
-import type {AnomalySensitivity, AppSettings} from '../../types/ticket';
-import type {ThemeMode} from '../../App';
+import {
+  Activity,
+  AlertTriangle,
+  Briefcase,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  LayoutDashboard,
+  LayoutGrid,
+  Moon,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sun,
+  TrendingUp,
+  Users,
+  X,
+} from 'lucide-react';
+import type {AnomalySensitivity, AppSettings, WorkspaceViewId} from '../../types/ticket';
+import {DEFAULT_HIDDEN_VIEWS, type ThemeMode} from '../../App';
 import {
   DEFAULT_FRESHSERVICE_DOMAIN,
   normalizeFreshserviceHost,
 } from '../../utils/freshserviceUrl';
+import {UserAccessSection} from './UserAccessSection';
+
+export type SettingsSectionId = 'general' | 'users';
 
 interface SettingsModalProps {
   isOpen: boolean;
+  isAdmin: boolean;
+  currentUserEmail: string;
+  availableDepartments: string[];
+  initialSection?: SettingsSectionId;
   onClose: () => void;
   settings: AppSettings;
   currentFilteredCount: number;
@@ -48,8 +73,62 @@ const SENSITIVITY_OPTIONS: Array<{
 
 const QUICK_THRESHOLDS = [100, 250, 400, 500];
 
+const WORKSPACE_VIEW_OPTIONS: Array<{
+  id: WorkspaceViewId;
+  label: string;
+  description: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  {
+    id: 'simple',
+    label: 'Executive Dashboard - Facilities',
+    description: 'Facilities ticket dashboard, weekly trends, and AI summary.',
+    icon: LayoutGrid,
+  },
+  {
+    id: 'overview',
+    label: 'Overview',
+    description: 'Full IT Service Desk operational trends and breakdowns.',
+    icon: LayoutDashboard,
+  },
+  {
+    id: 'executive',
+    label: 'Executive Dashboard',
+    description: 'Organization-wide leadership KPIs and group scorecards.',
+    icon: Briefcase,
+  },
+  {
+    id: 'workload',
+    label: 'Agent Workload',
+    description: 'Weekly agent capacity, backlog, and balance matrix.',
+    icon: Users,
+  },
+  {
+    id: 'forecast',
+    label: 'Resolution & Forecast',
+    description: 'Resolution velocity and multi-week staffing forecast.',
+    icon: TrendingUp,
+  },
+  {
+    id: 'hygiene',
+    label: 'Ticket Hygiene',
+    description: 'Unassigned tickets, open > 8 hrs, and closed without resolution.',
+    icon: ShieldCheck,
+  },
+  {
+    id: 'explorer',
+    label: 'Ticket Explorer',
+    description: 'Filterable, sortable ticket table with CSV export.',
+    icon: Search,
+  },
+];
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  isAdmin,
+  currentUserEmail,
+  availableDepartments,
+  initialSection = 'general',
   onClose,
   settings,
   currentFilteredCount,
@@ -60,6 +139,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   theme = 'dark',
   onChangeTheme,
 }) => {
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection);
   const [thresholdDraft, setThresholdDraft] = useState<string>(
     String(settings.criticalVolumeThreshold)
   );
@@ -69,22 +149,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [settings.criticalVolumeThreshold, isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (isOpen) {
+      setActiveSection(initialSection);
+    }
+  }, [isOpen, initialSection]);
+
+  useEffect(() => {
+    if (!isOpen || !isAdmin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, isAdmin, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !isAdmin) return null;
+
+  const hiddenViews = settings.hiddenViews ?? [];
+  const visibleViewCount = WORKSPACE_VIEW_OPTIONS.filter(
+    (v) => !hiddenViews.includes(v.id)
+  ).length;
+
+  const isDefaultHidden =
+    hiddenViews.length === DEFAULT_HIDDEN_VIEWS.length &&
+    DEFAULT_HIDDEN_VIEWS.every((id) => hiddenViews.includes(id));
 
   const isDefault =
     settings.anomalyDetectionEnabled &&
     settings.anomalySensitivity === 'standard' &&
     !settings.criticalVolumeAlertEnabled &&
     settings.criticalVolumeThreshold === 400 &&
-    !settings.freshserviceDomain;
+    !settings.freshserviceDomain &&
+    isDefaultHidden;
+
+  const toggleViewVisibility = (viewId: WorkspaceViewId) => {
+    const isCurrentlyHidden = hiddenViews.includes(viewId);
+    if (!isCurrentlyHidden && visibleViewCount <= 1) {
+      return; // Keep at least one view visible
+    }
+    const nextHidden = isCurrentlyHidden
+      ? hiddenViews.filter((id) => id !== viewId)
+      : [...hiddenViews, viewId];
+    onChangeSettings({
+      ...settings,
+      hiddenViews: nextHidden,
+    });
+  };
 
   const isAlertTriggered =
     settings.criticalVolumeAlertEnabled &&
@@ -119,34 +229,179 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-label="Analytics Settings"
     >
       <div
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-md-surface-lowest border border-md-outline-variant/70 rounded-3xl p-6 space-y-6 shadow-xl"
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-md-surface-lowest border border-md-outline-variant/70 rounded-3xl p-6 space-y-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-md-outline-variant/60">
-          <div>
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-md-primary" />
-              <h2 className="text-base font-display font-semibold text-md-on-surface">
-                Analytics Settings
-              </h2>
+        <div className="space-y-4 pb-4 border-b border-md-outline-variant/60">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-md-primary" />
+                <h2 className="text-base font-display font-semibold text-md-on-surface">
+                  Analytics Settings
+                </h2>
+              </div>
+              <p className="text-xs text-md-on-surface-variant mt-1">
+                Manage shared workspace configuration and approved user access. Visible to administrators only.
+              </p>
             </div>
-            <p className="text-xs text-md-on-surface-variant mt-1">
-              Configure appearance, visual diagnostics, threshold alerts, and deviation overlays saved in this browser.
-            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close settings"
+              className="p-1.5 rounded-full text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            className="p-1.5 rounded-full text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container cursor-pointer"
+
+          <div
+            role="tablist"
+            aria-label="Settings sections"
+            className="inline-flex items-center gap-1 p-1 rounded-full bg-md-surface-container border border-md-outline-variant/60"
           >
-            <X className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSection === 'general'}
+              onClick={() => setActiveSection('general')}
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap cursor-pointer ${
+                activeSection === 'general'
+                  ? 'bg-md-surface-lowest text-md-on-surface shadow-xs'
+                  : 'text-md-on-surface-variant hover:text-md-on-surface'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              General Settings
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSection === 'users'}
+              onClick={() => setActiveSection('users')}
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap cursor-pointer ${
+                activeSection === 'users'
+                  ? 'bg-md-surface-lowest text-md-on-surface shadow-xs'
+                  : 'text-md-on-surface-variant hover:text-md-on-surface'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Users &amp; Access
+            </button>
+          </div>
+        </div>
+
+        {activeSection === 'users' ? (
+          <UserAccessSection
+            currentUserEmail={currentUserEmail}
+            availableDepartments={availableDepartments}
+          />
+        ) : (
+        <div className="space-y-6">
+        {/* Workspace Views Visibility Section */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-md-on-surface-variant">
+              Workspace Views (Left Sidebar)
+            </div>
+            {hiddenViews.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeSettings({
+                    ...settings,
+                    hiddenViews: [],
+                  })
+                }
+                className="text-xs font-medium text-md-primary hover:underline cursor-pointer"
+              >
+                Show all ({WORKSPACE_VIEW_OPTIONS.length})
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-md-on-surface-variant">
+            Show or hide any workspace view from the left sidebar and navigation. At least one view must remain visible.
+          </p>
+
+          <div className="rounded-2xl border border-md-outline-variant/60 bg-md-surface-low divide-y divide-md-outline-variant/50 overflow-hidden">
+            {WORKSPACE_VIEW_OPTIONS.map((view) => {
+              const Icon = view.icon;
+              const isVisible = !hiddenViews.includes(view.id);
+              const isLastVisible = isVisible && visibleViewCount <= 1;
+              return (
+                <div
+                  key={view.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 mt-0.5 shrink-0 ${
+                        isVisible ? 'text-md-primary' : 'text-md-outline'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-xs sm:text-sm font-semibold ${
+                            isVisible ? 'text-md-on-surface' : 'text-md-on-surface-variant line-through'
+                          }`}
+                        >
+                          {view.label}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                            isVisible ? 'text-md-tertiary' : 'text-md-on-surface-variant'
+                          }`}
+                        >
+                          {isVisible ? (
+                            <Eye className="w-3 h-3" />
+                          ) : (
+                            <EyeOff className="w-3 h-3" />
+                          )}
+                          {isVisible ? 'Shown' : 'Hidden'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-md-on-surface-variant truncate">
+                        {view.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isVisible}
+                    disabled={isLastVisible}
+                    aria-label={`${isVisible ? 'Hide' : 'Show'} ${view.label} view`}
+                    title={
+                      isLastVisible
+                        ? 'At least one workspace view must remain visible'
+                        : `${isVisible ? 'Hide' : 'Show'} ${view.label}`
+                    }
+                    onClick={() => toggleViewVisibility(view.id)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-md-primary ${
+                      isLastVisible ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                    } ${
+                      isVisible
+                        ? 'bg-md-primary border-md-primary'
+                        : 'bg-md-surface-container-high border-md-outline-variant'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-md-on-primary shadow-xs transition-transform ${
+                        isVisible ? 'translate-x-6' : 'translate-x-1 bg-md-outline'
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Appearance Section */}
         {onChangeTheme && (
-          <div className="space-y-3">
+          <div className="pt-4 border-t border-md-outline-variant/60 space-y-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-md-on-surface-variant">
               Appearance
             </div>
@@ -190,7 +445,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         )}
 
         {/* Overview Chart Settings Section */}
-        <div className="space-y-4">
+        <div className="pt-4 border-t border-md-outline-variant/60 space-y-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-md-on-surface-variant">
             Overview Charts
           </div>
@@ -487,18 +742,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </div>
         </div>
+        </div>
+        )}
 
         {/* Footer Actions */}
         <div className="pt-4 border-t border-md-outline-variant/60 flex items-center justify-between gap-4">
-          <button
-            type="button"
-            disabled={isDefault}
-            onClick={onResetDefaults}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-md-on-surface-variant hover:text-md-on-surface disabled:opacity-40 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset to Defaults
-          </button>
+          {activeSection === 'general' ? (
+            <button
+              type="button"
+              disabled={isDefault}
+              onClick={onResetDefaults}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-md-on-surface-variant hover:text-md-on-surface disabled:opacity-40 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset to Defaults
+            </button>
+          ) : (
+            <span className="text-xs text-md-on-surface-variant">
+              Access changes take effect immediately.
+            </span>
+          )}
 
           <button
             type="button"

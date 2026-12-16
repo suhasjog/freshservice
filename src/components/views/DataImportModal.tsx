@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Download, RefreshCw, Upload, X} from 'lucide-react';
+import {authorizedFetch} from '../../firebase';
 import type {DataSourceMeta, TicketRecord} from '../../types/ticket';
 import {exportTicketsToCsv, parseFreshserviceImport} from '../../utils/csvParser';
 
@@ -8,7 +9,7 @@ interface DataImportModalProps {
   onClose: () => void;
   currentSource: DataSourceMeta;
   sampleTickets: TicketRecord[];
-  onLoadTickets: (tickets: TicketRecord[], meta: DataSourceMeta) => void;
+  onLoadTickets: (tickets: TicketRecord[], meta: DataSourceMeta, departments?: string[]) => void;
 }
 
 export const DataImportModal: React.FC<DataImportModalProps> = ({
@@ -30,7 +31,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg(null);
-    fetch('/api/freshservice/status')
+    authorizedFetch('/api/freshservice/status')
       .then(async (r) => {
         const txt = await r.text();
         return JSON.parse(txt) as {configured?: boolean; domain?: string | null};
@@ -69,9 +70,15 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
     setSyncing(true);
     setErrorMsg(null);
     try {
-      const res = await fetch('/api/freshservice/tickets');
+      const res = await authorizedFetch('/api/freshservice/tickets');
       const rawText = await res.text();
-      let data: {error?: string; domain?: string; syncedAt?: string; tickets?: TicketRecord[]} | null = null;
+      let data: {
+        error?: string;
+        domain?: string;
+        syncedAt?: string;
+        tickets?: TicketRecord[];
+        departments?: string[];
+      } | null = null;
       try {
         data = JSON.parse(rawText);
       } catch {
@@ -86,13 +93,17 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
       if (!Array.isArray(data.tickets) || data.tickets.length === 0) {
         throw new Error('Connected to Freshservice, but no tickets were returned.');
       }
-      onLoadTickets(data.tickets, {
-        kind: 'freshservice_api',
-        label: `Live Sync (${data.domain})`,
-        syncedAt: data.syncedAt || new Date().toISOString(),
-        ticketCount: data.tickets.length,
-        domain: data.domain,
-      });
+      onLoadTickets(
+        data.tickets,
+        {
+          kind: 'freshservice_api',
+          label: `Live Sync (${data.domain})`,
+          syncedAt: data.syncedAt || new Date().toISOString(),
+          ticketCount: data.tickets.length,
+          domain: data.domain,
+        },
+        Array.isArray(data.departments) ? data.departments : undefined
+      );
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to sync with Freshservice.');

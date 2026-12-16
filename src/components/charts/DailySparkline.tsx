@@ -1,4 +1,5 @@
 import React, {useEffect, useId, useMemo, useState} from 'react';
+import {authorizedFetch} from '../../firebase';
 import {
   detectSparklineAnomalies,
   type DailySparklinePoint,
@@ -207,7 +208,7 @@ export const DailySparkline: React.FC<DailySparklineProps> = ({
     const controller = new AbortController();
     setIsFetchingDetail(true);
 
-    fetch('/api/sparkline-anomaly-detail', {
+    authorizedFetch('/api/sparkline-anomaly-detail', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       signal: controller.signal,

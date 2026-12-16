@@ -40,6 +40,7 @@ import {KpiSummary} from './KpiSummary';
 import {PeriodOverPeriodPanel} from './PeriodOverPeriodPanel';
 import {PinnedMetricsGrid} from './PinnedMetricsGrid';
 import {TopInsightsCard} from './TopInsightsCard';
+import type {ExecutiveDrilldownPatch} from './ExecutiveDashboardView';
 
 interface OverviewViewProps {
   tickets: TicketRecord[];
@@ -51,19 +52,11 @@ interface OverviewViewProps {
   anomalySensitivity: AnomalySensitivity;
   criticalVolumeExceeded?: boolean;
   criticalVolumeThreshold?: number;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
   onChangeGranularity: (g: Granularity) => void;
   selectedPeriodKey: string | null;
   onSelectPeriodKey: (key: string) => void;
-  onDrillToExplorer: (filters: {
-    group?: string;
-    periodKey?: string;
-    category?: string;
-    priority?: string;
-    slaOnly?: 'all' | 'breached';
-    statusGroup?: 'all' | 'active' | 'closed';
-    agingBucket?: 'all' | '0_24h' | '24_48h' | '48h_7d' | 'over_48h' | 'over_7d' | 'breached_open';
-  }) => void;
+  onDrillToExplorer: (filters: ExecutiveDrilldownPatch) => void;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -401,30 +394,48 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <span>Compare to Previous Period</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              title="Configure Anomaly Detection in Settings"
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                anomalyDetectionEnabled
-                  ? 'bg-md-primary-container/70 text-md-on-primary-container border-md-primary/25 hover:bg-md-primary-container'
-                  : 'bg-md-surface-lowest text-md-on-surface-variant border-md-outline-variant hover:bg-md-surface-low'
-              }`}
-            >
-              <Activity
-                className={`w-3.5 h-3.5 ${
+            {onOpenSettings ? (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Configure Anomaly Detection in Settings"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   anomalyDetectionEnabled
-                    ? 'text-md-primary'
-                    : 'text-md-on-surface-variant'
+                    ? 'bg-md-primary-container/70 text-md-on-primary-container border-md-primary/25 hover:bg-md-primary-container'
+                    : 'bg-md-surface-lowest text-md-on-surface-variant border-md-outline-variant hover:bg-md-surface-low'
                 }`}
-              />
-              <span>
-                Anomaly Detection:{' '}
-                <span className="font-mono tabular-nums font-semibold">
-                  {anomalyDetectionEnabled ? 'On' : 'Off'}
+              >
+                <Activity
+                  className={`w-3.5 h-3.5 ${
+                    anomalyDetectionEnabled
+                      ? 'text-md-primary'
+                      : 'text-md-on-surface-variant'
+                  }`}
+                />
+                <span>
+                  Anomaly Detection:{' '}
+                  <span className="font-mono tabular-nums font-semibold">
+                    {anomalyDetectionEnabled ? 'On' : 'Off'}
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-md-on-surface-variant whitespace-nowrap shrink-0"
+              >
+                <Activity
+                  className={`w-3.5 h-3.5 ${
+                    anomalyDetectionEnabled ? 'text-md-primary' : 'text-md-on-surface-variant'
+                  }`}
+                />
+                <span>
+                  Anomalies:{' '}
+                  <span className="font-mono tabular-nums font-semibold text-md-on-surface">
+                    {anomalyDetectionEnabled ? 'On' : 'Off'}
+                  </span>
                 </span>
               </span>
-            </button>
+            )}
 
             <PeriodWindowControl
               granularity={granularity}

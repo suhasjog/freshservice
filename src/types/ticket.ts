@@ -8,6 +8,7 @@ export interface TicketRecord {
   id: number;
   subject: string;
   status: TicketStatus;
+  state?: string;
   priority: TicketPriority;
   type: TicketType;
   category: string;
@@ -25,6 +26,10 @@ export interface TicketRecord {
   slaTargetHours: number;
   slaBreached: boolean;
   reopenedCount: number;
+  resolutionNotes?: string | null;
+  description?: string;
+  station?: string;
+  battalion?: string;
 }
 
 export interface PeriodBucket {
@@ -164,12 +169,24 @@ export interface VolumeAnomaly {
 
 export type AnomalySensitivity = 'sensitive' | 'standard' | 'strict';
 
+export type WorkspaceViewId =
+  | 'overview'
+  | 'simple'
+  | 'executive'
+  | 'workload'
+  | 'forecast'
+  | 'hygiene'
+  | 'explorer';
+
 export interface AppSettings {
   anomalyDetectionEnabled: boolean;
   anomalySensitivity: AnomalySensitivity;
   criticalVolumeAlertEnabled: boolean;
   criticalVolumeThreshold: number;
   freshserviceDomain?: string;
+  hiddenViews?: WorkspaceViewId[];
+  ticketHygieneEnabled?: boolean;
+  hygieneTabMigrated?: boolean;
 }
 
 export type TopInsightKind =

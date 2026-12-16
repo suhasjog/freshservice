@@ -1,5 +1,6 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -22,6 +23,12 @@ import {
   isTicketClosedStatus,
 } from '../../utils/ticketStatus';
 import {
+  type HygieneFilterKind,
+  type HygieneOpenAgeBucket,
+  matchesHygieneFilter,
+} from '../../utils/ticketHygiene';
+import {extractTicketBattalion, extractTicketLocation} from '../../utils/ticketLocation';
+import {
   type ColumnDataType,
   ColumnFilterPopover,
   type ColumnFilterRule,
@@ -32,22 +39,59 @@ export interface ExplorerFilterState {
   group: string;
   status: string;
   statusGroup?: 'all' | 'active' | 'closed';
-  agingBucket?: 'all' | '0_24h' | '24_48h' | '48h_7d' | 'over_48h' | 'over_7d' | 'breached_open';
+  agingBucket?:
+    | 'all'
+    | '0_24h'
+    | '24_48h'
+    | '48h_7d'
+    | 'over_48h'
+    | 'over_7d'
+    | 'breached_open'
+    | '0_10d'
+    | '11_30d'
+    | '0_30d'
+    | '31_60d'
+    | '61_90d'
+    | 'over_90d';
   priority: string;
   priorityGroup?: 'all' | 'urgent_high' | 'medium_low';
   type: string;
   category: string;
   agent: string;
   source: string;
+  station?: string;
+  battalion?: string;
   slaOnly: 'all' | 'breached' | 'met';
+  overdueOnly?: boolean;
+  hygieneFilter?: HygieneFilterKind;
+  hygieneAgeBucket?: HygieneOpenAgeBucket;
   periodKey: string;
+  resolvedPeriodKey?: string;
   periodGranularity?: Granularity;
+  dateRange?: {
+    startDate: string;
+    endDate: string;
+    field: 'created' | 'resolved';
+    label: string;
+  };
+}
+
+export function isTicketOverdue(t: TicketRecord, nowMs = Date.now()): boolean {
+  if (!isTicketActiveStatus(t.status)) return false;
+  if (t.state && t.state.trim()) {
+    return t.state.trim().toLowerCase().includes('overdue');
+  }
+  const dueMs = t.dueBy ? new Date(t.dueBy).getTime() : NaN;
+  if (Number.isFinite(dueMs) && nowMs > dueMs) return true;
+  return t.slaBreached;
 }
 
 interface TicketExplorerViewProps {
   tickets: TicketRecord[];
   granularity: Granularity;
   filters: ExplorerFilterState;
+  canSwitchDepartments?: boolean;
+  accessScopeKey?: string;
   freshserviceDomain?: string | null;
   backLabel?: string;
   onBack?: () => void;
@@ -59,15 +103,16 @@ interface TicketExplorerViewProps {
 type ColumnKey =
   | 'id'
   | 'subject'
+  | 'agent'
   | 'type'
-  | 'category'
   | 'priority'
   | 'status'
-  | 'agent'
+  | 'state'
   | 'group'
   | 'source'
   | 'requester'
   | 'createdAt'
+  | 'dueBy'
   | 'firstResponseHours'
   | 'resolutionHours'
   | 'sla';
@@ -82,15 +127,16 @@ interface ColumnDef {
 const COLUMNS: ColumnDef[] = [
   {key: 'id', label: 'ID', dataType: 'number'},
   {key: 'subject', label: 'Subject', dataType: 'text'},
+  {key: 'agent', label: 'Agent', dataType: 'text'},
   {key: 'type', label: 'Type', dataType: 'text'},
-  {key: 'category', label: 'Category', dataType: 'text'},
   {key: 'priority', label: 'Priority', dataType: 'text'},
   {key: 'status', label: 'Status', dataType: 'text'},
-  {key: 'agent', label: 'Agent', dataType: 'text'},
+  {key: 'state', label: 'State', dataType: 'text'},
   {key: 'group', label: 'Group', dataType: 'text'},
   {key: 'source', label: 'Source', dataType: 'text'},
   {key: 'requester', label: 'Requester', dataType: 'text'},
   {key: 'createdAt', label: 'Created', dataType: 'date', alignRight: true},
+  {key: 'dueBy', label: 'Due By', dataType: 'date', alignRight: true},
   {key: 'firstResponseHours', label: 'First Resp.', dataType: 'number', alignRight: true},
   {key: 'resolutionHours', label: 'Resolution', dataType: 'number', alignRight: true},
   {key: 'sla', label: 'SLA', dataType: 'text', alignRight: true},
@@ -109,16 +155,16 @@ function getDisplayValue(t: TicketRecord, key: ColumnKey): string {
       return String(t.id);
     case 'subject':
       return t.subject;
+    case 'agent':
+      return t.agent;
     case 'type':
       return t.type;
-    case 'category':
-      return t.category;
     case 'priority':
       return t.priority;
     case 'status':
       return t.status;
-    case 'agent':
-      return t.agent;
+    case 'state':
+      return t.state || t.status;
     case 'group':
       return t.group;
     case 'source':
@@ -127,6 +173,8 @@ function getDisplayValue(t: TicketRecord, key: ColumnKey): string {
       return t.requester;
     case 'createdAt':
       return t.createdAt.slice(0, 10);
+    case 'dueBy':
+      return t.dueBy ? t.dueBy.slice(0, 10) : '—';
     case 'firstResponseHours':
       return t.firstResponseHours !== null ? formatHours(t.firstResponseHours) : 'Pending';
     case 'resolutionHours':
@@ -166,7 +214,8 @@ function matchesColumnRule(t: TicketRecord, key: ColumnKey, rule: ColumnFilterRu
   }
 
   if (rule.dateFrom || rule.dateTo) {
-    const dateStr = t.createdAt.slice(0, 10);
+    const dateStr = key === 'dueBy' ? (t.dueBy ? t.dueBy.slice(0, 10) : '') : t.createdAt.slice(0, 10);
+    if (!dateStr) return false;
     if (rule.dateFrom && dateStr < rule.dateFrom) return false;
     if (rule.dateTo && dateStr > rule.dateTo) return false;
   }
@@ -174,10 +223,117 @@ function matchesColumnRule(t: TicketRecord, key: ColumnKey, rule: ColumnFilterRu
   return true;
 }
 
+export function filterTicketsForExplorer(
+  tickets: TicketRecord[],
+  filters: ExplorerFilterState,
+  granularity: Granularity
+): TicketRecord[] {
+  const effectiveGranularity = filters.periodGranularity || granularity;
+  const q = filters.search.trim().toLowerCase();
+  const nowMs = Date.now();
+  const withoutOverdue = tickets.filter((t) => {
+    if (q) {
+      const hay = `${t.id} ${t.subject} ${t.description || ''} ${t.station || ''} ${t.battalion || ''} ${t.agent} ${t.group} ${t.requester} ${t.requesterEmail || ''} ${t.category} ${t.type} ${t.source}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (
+      filters.group !== 'All' &&
+      (t.group || '').trim().toLowerCase() !== filters.group.trim().toLowerCase()
+    ) {
+      return false;
+    }
+    if (filters.status !== 'All' && t.status !== filters.status) return false;
+    if (filters.statusGroup === 'active' && !isTicketActiveStatus(t.status)) {
+      return false;
+    }
+    if (filters.statusGroup === 'closed' && !isTicketClosedStatus(t.status)) {
+      return false;
+    }
+    if (filters.agingBucket && filters.agingBucket !== 'all') {
+      const isActive = isTicketActiveStatus(t.status);
+      if (!isActive) return false;
+      const ageHrs = Math.max(0, (nowMs - new Date(t.createdAt).getTime()) / 3600_000);
+      const ageDays = ageHrs / 24;
+      if (filters.agingBucket === '0_24h' && ageHrs > 24) return false;
+      if (filters.agingBucket === '24_48h' && (ageHrs <= 24 || ageHrs > 48)) return false;
+      if (filters.agingBucket === '48h_7d' && (ageHrs <= 48 || ageHrs > 7 * 24)) return false;
+      if (filters.agingBucket === 'over_48h' && ageHrs <= 48) return false;
+      if (filters.agingBucket === 'over_7d' && ageHrs <= 7 * 24) return false;
+      if (filters.agingBucket === 'breached_open' && !t.slaBreached) return false;
+      if (filters.agingBucket === '0_10d' && ageDays > 10) return false;
+      if (filters.agingBucket === '11_30d' && (ageDays <= 10 || ageDays > 30)) return false;
+      if (filters.agingBucket === '0_30d' && ageDays > 30) return false;
+      if (filters.agingBucket === '31_60d' && (ageDays <= 30 || ageDays > 60)) return false;
+      if (filters.agingBucket === '61_90d' && (ageDays <= 60 || ageDays > 90)) return false;
+      if (filters.agingBucket === 'over_90d' && ageDays <= 90) return false;
+    }
+    if (filters.priority !== 'All' && t.priority !== filters.priority) return false;
+    if (
+      filters.priorityGroup === 'urgent_high' &&
+      t.priority !== 'Urgent' &&
+      t.priority !== 'High'
+    ) {
+      return false;
+    }
+    if (
+      filters.priorityGroup === 'medium_low' &&
+      t.priority !== 'Medium' &&
+      t.priority !== 'Low'
+    ) {
+      return false;
+    }
+    if (filters.type !== 'All' && t.type !== filters.type) return false;
+    if (filters.category !== 'All' && t.category !== filters.category) return false;
+    if (filters.agent !== 'All' && t.agent !== filters.agent) return false;
+    if (filters.source !== 'All' && t.source !== filters.source) return false;
+    if (filters.slaOnly === 'breached' && !t.slaBreached) return false;
+    if (filters.slaOnly === 'met' && t.slaBreached) return false;
+    if (filters.periodKey !== 'All') {
+      const pInfo = getPeriodInfo(new Date(t.createdAt), effectiveGranularity);
+      if (pInfo.key !== filters.periodKey) return false;
+    }
+    if (filters.resolvedPeriodKey && filters.resolvedPeriodKey !== 'All') {
+      if (!t.resolvedAt) return false;
+      const rInfo = getPeriodInfo(new Date(t.resolvedAt), effectiveGranularity);
+      if (rInfo.key !== filters.resolvedPeriodKey) return false;
+    }
+    if (filters.dateRange) {
+      const targetIso =
+        filters.dateRange.field === 'resolved' ? t.resolvedAt : t.createdAt;
+      if (!targetIso) return false;
+      const d = new Date(targetIso);
+      if (Number.isNaN(d.getTime())) return false;
+      const dayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
+      if (dayStr < filters.dateRange.startDate || dayStr > filters.dateRange.endDate) {
+        return false;
+      }
+    }
+    if (filters.hygieneFilter && filters.hygieneFilter !== 'all') {
+      if (!matchesHygieneFilter(t, filters.hygieneFilter, filters.hygieneAgeBucket, nowMs)) {
+        return false;
+      }
+    }
+    if (filters.station && filters.station !== 'All') {
+      if (extractTicketLocation(t) !== filters.station) return false;
+    }
+    if (filters.battalion && filters.battalion !== 'All') {
+      if (extractTicketBattalion(t) !== filters.battalion) return false;
+    }
+    return true;
+  });
+
+  if (!filters.overdueOnly) return withoutOverdue;
+  return withoutOverdue.filter((t) => isTicketOverdue(t, nowMs));
+}
+
 export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   tickets,
   granularity,
   filters,
+  canSwitchDepartments = true,
+  accessScopeKey,
   freshserviceDomain,
   backLabel,
   onBack,
@@ -192,6 +348,17 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   const [page, setPage] = useState<number>(1);
   const pageSize = 25;
 
+  useEffect(() => {
+    if (accessScopeKey === undefined) return;
+    setColumnRules((prev) => {
+      if (!prev.group) return prev;
+      const next = {...prev};
+      delete next.group;
+      return next;
+    });
+    setOpenFilterCol((prev) => (prev === 'group' ? null : prev));
+  }, [accessScopeKey]);
+
   const effectiveGranularity = filters.periodGranularity || granularity;
 
   const uniquePeriods = useMemo(() => {
@@ -203,62 +370,17 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [tickets, effectiveGranularity]);
 
-  // First apply top/drilldown filters (from Overview/Executive/Workload or search/period bar)
+  // First apply top/drilldown filters except overdueOnly so the Overdue badge count matches the current filtered view
+  const baseFilteredWithoutOverdue = useMemo(
+    () => filterTicketsForExplorer(tickets, {...filters, overdueOnly: false}, granularity),
+    [tickets, filters, granularity]
+  );
+
   const baseFiltered = useMemo(() => {
-    const q = filters.search.trim().toLowerCase();
+    if (!filters.overdueOnly) return baseFilteredWithoutOverdue;
     const nowMs = Date.now();
-    return tickets.filter((t) => {
-      if (q) {
-        const hay = `${t.id} ${t.subject} ${t.agent} ${t.group} ${t.requester} ${t.requesterEmail || ''} ${t.category} ${t.type} ${t.source}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (filters.group !== 'All' && t.group !== filters.group) return false;
-      if (filters.status !== 'All' && t.status !== filters.status) return false;
-      if (filters.statusGroup === 'active' && !isTicketActiveStatus(t.status)) {
-        return false;
-      }
-      if (filters.statusGroup === 'closed' && !isTicketClosedStatus(t.status)) {
-        return false;
-      }
-      if (filters.agingBucket && filters.agingBucket !== 'all') {
-        const isActive = isTicketActiveStatus(t.status);
-        if (!isActive) return false;
-        const ageHrs = Math.max(0, (nowMs - new Date(t.createdAt).getTime()) / 3600_000);
-        if (filters.agingBucket === '0_24h' && ageHrs > 24) return false;
-        if (filters.agingBucket === '24_48h' && (ageHrs <= 24 || ageHrs > 48)) return false;
-        if (filters.agingBucket === '48h_7d' && (ageHrs <= 48 || ageHrs > 7 * 24)) return false;
-        if (filters.agingBucket === 'over_48h' && ageHrs <= 48) return false;
-        if (filters.agingBucket === 'over_7d' && ageHrs <= 7 * 24) return false;
-        if (filters.agingBucket === 'breached_open' && !t.slaBreached) return false;
-      }
-      if (filters.priority !== 'All' && t.priority !== filters.priority) return false;
-      if (
-        filters.priorityGroup === 'urgent_high' &&
-        t.priority !== 'Urgent' &&
-        t.priority !== 'High'
-      ) {
-        return false;
-      }
-      if (
-        filters.priorityGroup === 'medium_low' &&
-        t.priority !== 'Medium' &&
-        t.priority !== 'Low'
-      ) {
-        return false;
-      }
-      if (filters.type !== 'All' && t.type !== filters.type) return false;
-      if (filters.category !== 'All' && t.category !== filters.category) return false;
-      if (filters.agent !== 'All' && t.agent !== filters.agent) return false;
-      if (filters.source !== 'All' && t.source !== filters.source) return false;
-      if (filters.slaOnly === 'breached' && !t.slaBreached) return false;
-      if (filters.slaOnly === 'met' && t.slaBreached) return false;
-      if (filters.periodKey !== 'All') {
-        const pInfo = getPeriodInfo(new Date(t.createdAt), effectiveGranularity);
-        if (pInfo.key !== filters.periodKey) return false;
-      }
-      return true;
-    });
-  }, [tickets, filters, effectiveGranularity]);
+    return baseFilteredWithoutOverdue.filter((t) => isTicketOverdue(t, nowMs));
+  }, [baseFilteredWithoutOverdue, filters.overdueOnly]);
 
   // Build distinct values per column from baseFiltered (excluding that column's own rule for Excel cascading feel)
   const getDistinctValuesForColumn = (targetKey: ColumnKey) => {
@@ -300,6 +422,20 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
     );
   }, [baseFiltered, columnRules]);
 
+  const overdueCount = useMemo(() => {
+    const nowMs = Date.now();
+    const activeEntries = Object.entries(columnRules).filter(
+      (entry): entry is [ColumnKey, ColumnFilterRule] => Boolean(entry[1])
+    );
+    const scope =
+      activeEntries.length === 0
+        ? baseFilteredWithoutOverdue
+        : baseFilteredWithoutOverdue.filter((t) =>
+            activeEntries.every(([key, rule]) => matchesColumnRule(t, key, rule))
+          );
+    return scope.filter((t) => isTicketOverdue(t, nowMs)).length;
+  }, [baseFilteredWithoutOverdue, columnRules]);
+
   // Sort by any column
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -310,6 +446,11 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
           break;
         case 'createdAt':
           cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+          break;
+        case 'dueBy':
+          cmp =
+            (a.dueBy ? new Date(a.dueBy).getTime() : Number.MAX_SAFE_INTEGER) -
+            (b.dueBy ? new Date(b.dueBy).getTime() : Number.MAX_SAFE_INTEGER);
           break;
         case 'firstResponseHours':
           cmp = (a.firstResponseHours ?? Number.MAX_SAFE_INTEGER) - (b.firstResponseHours ?? Number.MAX_SAFE_INTEGER);
@@ -374,8 +515,14 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
     filters.category !== 'All' ||
     filters.agent !== 'All' ||
     filters.source !== 'All' ||
+    (filters.station !== undefined && filters.station !== 'All') ||
+    (filters.battalion !== undefined && filters.battalion !== 'All') ||
     filters.slaOnly !== 'all' ||
-    filters.periodKey !== 'All';
+    Boolean(filters.overdueOnly) ||
+    (filters.hygieneFilter !== undefined && filters.hygieneFilter !== 'all') ||
+    filters.periodKey !== 'All' ||
+    (filters.resolvedPeriodKey !== undefined && filters.resolvedPeriodKey !== 'All') ||
+    Boolean(filters.dateRange);
 
   const hasAnyFilter = hasDrilldownFilters || activeColumnFilterCount > 0;
 
@@ -392,9 +539,16 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
       category: 'All',
       agent: 'All',
       source: 'All',
+      station: 'All',
+      battalion: 'All',
       slaOnly: 'all',
+      overdueOnly: false,
+      hygieneFilter: 'all',
+      hygieneAgeBucket: 'all',
       periodKey: 'All',
+      resolvedPeriodKey: undefined,
       periodGranularity: undefined,
+      dateRange: undefined,
     });
     setColumnRules({});
     setOpenFilterCol(null);
@@ -440,11 +594,49 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
               ? 'Aging: Open > 7 days'
               : filters.agingBucket === 'breached_open'
                 ? 'Risk: SLA Breached & Still Open'
-                : null,
+                : filters.agingBucket === '0_10d'
+                  ? 'Aging: Open 0–10 days'
+                  : filters.agingBucket === '11_30d'
+                    ? 'Aging: Open 11–30 days'
+                    : filters.agingBucket === '0_30d'
+                      ? 'Aging: Open 0–30 days'
+                      : filters.agingBucket === '31_60d'
+                        ? 'Aging: Open 31–60 days'
+                        : filters.agingBucket === '61_90d'
+                          ? 'Aging: Open 61–90 days'
+                          : filters.agingBucket === 'over_90d'
+                            ? 'Aging: Open 90+ days'
+                            : null,
     filters.type !== 'All' ? `Type: ${filters.type}` : null,
     filters.source !== 'All' ? `Source: ${filters.source}` : null,
+    filters.station && filters.station !== 'All' ? `Location: ${filters.station}` : null,
+    filters.battalion && filters.battalion !== 'All' ? `Battalion: ${filters.battalion}` : null,
     filters.slaOnly !== 'all' ? `SLA: ${filters.slaOnly}` : null,
-    filters.periodKey !== 'All' ? `Period (${effectiveGranularity}): ${filters.periodKey}` : null,
+    filters.overdueOnly ? 'State: Overdue' : null,
+    filters.hygieneFilter === 'unassigned'
+      ? 'Hygiene: Unassigned active tickets'
+      : filters.hygieneFilter === 'open_gt_8h'
+        ? `Hygiene: Open > 8h${
+            filters.hygieneAgeBucket === '8_24h'
+              ? ' (8–24h)'
+              : filters.hygieneAgeBucket === '1_3d'
+                ? ' (1–3 days)'
+                : filters.hygieneAgeBucket === '3_7d'
+                  ? ' (3–7 days)'
+                  : filters.hygieneAgeBucket === 'over_7d'
+                    ? ' (7+ days)'
+                    : ''
+          }`
+        : filters.hygieneFilter === 'closed_no_resolution'
+          ? 'Hygiene: Closed without resolution'
+          : filters.hygieneFilter === 'any_hygiene'
+            ? 'Hygiene: Any hygiene issue'
+            : null,
+    filters.periodKey !== 'All' ? `Created (${effectiveGranularity}): ${filters.periodKey}` : null,
+    filters.resolvedPeriodKey && filters.resolvedPeriodKey !== 'All'
+      ? `Resolved (${effectiveGranularity}): ${filters.resolvedPeriodKey}`
+      : null,
+    filters.dateRange ? filters.dateRange.label : null,
   ].filter(Boolean) as string[];
 
   return (
@@ -547,6 +739,35 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
           ))}
         </select>
 
+        <button
+          type="button"
+          aria-pressed={Boolean(filters.overdueOnly)}
+          onClick={() => {
+            onChangeFilters({...filters, overdueOnly: !filters.overdueOnly});
+            setPage(1);
+          }}
+          title="Filter to open tickets in Overdue state"
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            filters.overdueOnly
+              ? 'bg-md-error text-md-on-error border-transparent shadow-xs'
+              : 'bg-md-surface-low text-md-on-surface border-md-outline-variant hover:bg-md-surface-container'
+          }`}
+        >
+          <AlertTriangle
+            className={`w-3.5 h-3.5 ${filters.overdueOnly ? 'text-md-on-error' : 'text-md-error'}`}
+          />
+          <span>Overdue</span>
+          <span
+            className={`font-mono tabular-nums px-1.5 py-0.5 rounded-full text-[11px] leading-none ${
+              filters.overdueOnly
+                ? 'bg-black/20 text-md-on-error'
+                : 'bg-md-error-container text-md-on-error-container'
+            }`}
+          >
+            {overdueCount}
+          </span>
+        </button>
+
         <span className="text-xs text-md-on-surface-variant ml-auto">
           Click any column title to sort · Click <Filter className="w-3 h-3 inline -mt-0.5" /> on any column for Excel filters
         </span>
@@ -614,25 +835,27 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                         )}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setOpenFilterCol(isOpen ? null : col.key)}
-                        aria-label={`Filter ${col.label} column`}
-                        title={`Filter ${col.label}`}
-                        className={`p-0.5 rounded-full transition-colors cursor-pointer ${
-                          hasRule
-                            ? 'bg-md-primary text-md-on-primary hover:brightness-110'
-                            : isOpen
-                              ? 'bg-md-secondary-container text-md-on-secondary-container'
-                              : 'text-md-outline hover:bg-md-surface-container hover:text-md-on-surface'
-                        }`}
-                      >
-                        {hasRule ? (
-                          <Filter className="w-3 h-3" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                      {!(col.key === 'group' && !canSwitchDepartments) && (
+                        <button
+                          type="button"
+                          onClick={() => setOpenFilterCol(isOpen ? null : col.key)}
+                          aria-label={`Filter ${col.label} column`}
+                          title={`Filter ${col.label}`}
+                          className={`p-0.5 rounded-full transition-colors cursor-pointer ${
+                            hasRule
+                              ? 'bg-md-primary text-md-on-primary hover:brightness-110'
+                              : isOpen
+                                ? 'bg-md-secondary-container text-md-on-secondary-container'
+                                : 'text-md-outline hover:bg-md-surface-container hover:text-md-on-surface'
+                          }`}
+                        >
+                          {hasRule ? (
+                            <Filter className="w-3 h-3" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
                     </div>
 
                     {isOpen && (
@@ -662,6 +885,14 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
             {pageRows.length > 0 ? (
               pageRows.map((t) => {
                 const ticketUrl = buildFreshserviceTicketUrl(t.id, freshserviceDomain);
+                const overdue = isTicketOverdue(t);
+                const overdueDays =
+                  overdue && t.dueBy
+                    ? Math.max(
+                        0,
+                        Math.floor((Date.now() - new Date(t.dueBy).getTime()) / 86400_000)
+                      )
+                    : 0;
                 return (
                 <tr
                   key={t.id}
@@ -691,8 +922,8 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                       {t.subject}
                     </div>
                   </td>
+                  <td className="py-2.5 px-2.5 text-md-on-surface whitespace-nowrap">{t.agent}</td>
                   <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.type}</td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.category}</td>
                   <td
                     className={`py-2.5 px-2.5 font-medium whitespace-nowrap ${
                       t.priority === 'Urgent'
@@ -705,7 +936,17 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                     {t.priority}
                   </td>
                   <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.status}</td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface whitespace-nowrap">{t.agent}</td>
+                  <td className="py-2.5 px-2.5 whitespace-nowrap">
+                    <span
+                      className={
+                        (t.state || t.status).toLowerCase().includes('overdue')
+                          ? 'inline-block px-2 py-0.5 text-[11px] font-semibold rounded-full bg-md-error-container text-md-on-error-container'
+                          : 'text-md-on-surface-variant'
+                      }
+                    >
+                      {t.state || t.status}
+                    </span>
+                  </td>
                   <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.group}</td>
                   <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.source}</td>
                   <td className="py-2.5 px-2.5 whitespace-nowrap">
@@ -716,6 +957,16 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                   </td>
                   <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
                     {t.createdAt.slice(0, 10)}
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                    <span className={overdue ? 'text-md-error font-semibold' : 'text-md-on-surface-variant'}>
+                      {t.dueBy ? t.dueBy.slice(0, 10) : '—'}
+                    </span>
+                    {overdue && (
+                      <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] font-sans font-semibold rounded bg-md-error-container text-md-on-error-container">
+                        {overdueDays > 0 ? `${overdueDays}d overdue` : 'Overdue'}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
                     {t.firstResponseHours !== null ? formatHours(t.firstResponseHours) : '—'}

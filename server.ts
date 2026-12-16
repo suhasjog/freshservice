@@ -1,6 +1,8 @@
 import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
 import dotenv from 'dotenv';
 import express from 'express';
+import {getApp, getApps, initializeApp} from 'firebase-admin/app';
+import {getAuth, type Auth} from 'firebase-admin/auth';
 import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
@@ -13,11 +15,210 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+const PRIMARY_OWNER_EMAIL = 'sujog@cccfpd.org';
+
+interface FirebaseAppletConfig {
+  projectId?: string;
+  firestoreDatabaseId?: string;
+}
+
+function loadFirebaseRuntimeConfig(): {projectId: string; firestoreDatabaseId: string} | null {
+  try {
+    const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (!fs.existsSync(configPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FirebaseAppletConfig;
+    const projectId = typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
+    const firestoreDatabaseId =
+      typeof parsed.firestoreDatabaseId === 'string' && parsed.firestoreDatabaseId.trim()
+        ? parsed.firestoreDatabaseId.trim()
+        : '(default)';
+    if (!projectId || projectId.startsWith('TODO_')) return null;
+    return {projectId, firestoreDatabaseId};
+  } catch {
+    return null;
+  }
+}
+
+const firebaseRuntimeConfig = loadFirebaseRuntimeConfig();
+let adminAuthInstance: Auth | null = null;
+if (firebaseRuntimeConfig) {
+  const existingApps = getApps();
+  // Starter Tier: initialize with projectId only (no IAM required for local verifyIdToken signature checks)
+  const adminApp =
+    existingApps.length > 0
+      ? getApp()
+      : initializeApp({projectId: firebaseRuntimeConfig.projectId});
+  adminAuthInstance = getAuth(adminApp);
+}
+
+interface AuthorizedCaller {
+  uid: string;
+  email: string;
+  role: 'admin' | 'user';
+  allDepartments: boolean;
+  departments: string[];
+}
+
+interface AuthenticatedRequest extends express.Request {
+  authz?: AuthorizedCaller;
+}
+
+interface FirestoreRestDoc {
+  fields?: {
+    role?: {stringValue?: string};
+    allDepartments?: {booleanValue?: boolean};
+    departments?: {
+      arrayValue?: {
+        values?: Array<{stringValue?: string}>;
+      };
+    };
+  };
+}
+
+function isCallerDepartmentAllowed(
+  groupName: string | null | undefined,
+  caller: AuthorizedCaller
+): boolean {
+  if (caller.allDepartments) return true;
+  const normalized = (groupName || '').trim().toLowerCase();
+  if (!normalized) return false;
+  return caller.departments.some((d) => d.trim().toLowerCase() === normalized);
+}
+
+async function lookupAuthorizedCallerFromFirestore(
+  email: string,
+  idToken: string
+): Promise<
+  | {ok: true; role: 'admin' | 'user'; allDepartments: boolean; departments: string[]}
+  | {ok: false; status: 403 | 503; error: string}
+> {
+  if (!firebaseRuntimeConfig) {
+    return {ok: false, status: 503, error: 'Authentication service is not configured.'};
+  }
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseRuntimeConfig.projectId)}/databases/${encodeURIComponent(firebaseRuntimeConfig.firestoreDatabaseId)}/documents/authorizedUsers/${encodeURIComponent(email)}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    if (resp.status === 404 || resp.status === 403) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Access denied. Your account is not authorized for this workspace.',
+      };
+    }
+    if (!resp.ok) {
+      return {ok: false, status: 503, error: 'Unable to verify account authorization right now.'};
+    }
+    const doc = (await resp.json()) as FirestoreRestDoc;
+    const fields = doc.fields ?? {};
+    const role: 'admin' | 'user' = fields.role?.stringValue === 'admin' ? 'admin' : 'user';
+    const allDepartments = Boolean(fields.allDepartments?.booleanValue);
+    const rawValues = fields.departments?.arrayValue?.values ?? [];
+    const departments = allDepartments
+      ? []
+      : Array.from(
+          new Set(
+            rawValues
+              .map((v) => (typeof v?.stringValue === 'string' ? v.stringValue.trim() : ''))
+              .filter(Boolean)
+          )
+        ).slice(0, 50);
+    if (!allDepartments && departments.length === 0) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Access denied. No departments are assigned to your account.',
+      };
+    }
+    return {ok: true, role, allDepartments, departments};
+  } catch {
+    return {ok: false, status: 503, error: 'Unable to verify account authorization right now.'};
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function requireAuthorizedUser(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): Promise<void> {
+  if (!adminAuthInstance || !firebaseRuntimeConfig) {
+    res.status(503).json({error: 'Authentication service is not configured.'});
+    return;
+  }
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({error: 'Authentication required.'});
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) {
+    res.status(401).json({error: 'Authentication required.'});
+    return;
+  }
+
+  let decoded: {uid: string; email?: string; email_verified?: boolean};
+  try {
+    decoded = await adminAuthInstance.verifyIdToken(token);
+  } catch {
+    res.status(401).json({error: 'Invalid or expired authentication token.'});
+    return;
+  }
+
+  const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+  if (!email || decoded.email_verified !== true) {
+    res.status(403).json({error: 'A verified email address is required.'});
+    return;
+  }
+
+  if (email === PRIMARY_OWNER_EMAIL) {
+    (req as AuthenticatedRequest).authz = {
+      uid: decoded.uid,
+      email,
+      role: 'admin',
+      allDepartments: true,
+      departments: [],
+    };
+    next();
+    return;
+  }
+
+  const lookup = await lookupAuthorizedCallerFromFirestore(email, token);
+  if (!lookup.ok) {
+    res.status(lookup.status).json({error: lookup.error});
+    return;
+  }
+
+  (req as AuthenticatedRequest).authz = {
+    uid: decoded.uid,
+    email,
+    role: lookup.role,
+    allDepartments: lookup.allDepartments,
+    departments: lookup.departments,
+  };
+  next();
+}
+
 interface FreshserviceTicketRaw {
   id: number;
   subject?: string;
+  description?: string | null;
+  description_text?: string | null;
+  resolution_notes?: string | null;
+  resolution_notes_html?: string | null;
   status?: number | string;
   status_name?: string | null;
+  state?: string | null;
+  sla_state?: string | null;
   priority?: number;
   type?: string;
   category?: string | null;
@@ -26,6 +227,9 @@ interface FreshserviceTicketRaw {
   group_id?: number | null;
   group_name?: string | null;
   groups?: string | {name?: string} | Array<string | {name?: string}> | null;
+  department_id?: number | null;
+  department_name?: string | null;
+  custom_fields?: Record<string, unknown> | null;
   source?: number;
   requester_id?: number | null;
   requester?: {
@@ -35,6 +239,9 @@ interface FreshserviceTicketRaw {
     last_name?: string;
     email?: string | null;
     primary_email?: string | null;
+    location_name?: string | null;
+    department_names?: string[] | null;
+    department_ids?: number[] | null;
   } | null;
   created_at?: string;
   updated_at?: string;
@@ -67,6 +274,132 @@ interface FreshserviceRequesterRaw {
 interface FreshserviceGroupRaw {
   id: number;
   name?: string;
+}
+
+interface FreshserviceDepartmentRaw {
+  id: number;
+  name?: string;
+}
+
+function scrubPersonalNames(text: string, namesToScrub: string[]): string {
+  let clean = text
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+    .replace(/\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g, '[phone]');
+
+  const sortedNames = Array.from(
+    new Set(
+      namesToScrub
+        .map((n) => n.trim())
+        .filter((n) => n.length >= 3 && n.toLowerCase() !== 'unassigned' && n.toLowerCase() !== 'employee')
+    )
+  ).sort((a, b) => b.length - a.length);
+
+  for (const name of sortedNames) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    clean = clean.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), '[redacted]');
+  }
+  return clean.replace(/\s+/g, ' ').trim();
+}
+
+function stripHtmlText(raw: string): string {
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractCustomResolutionNote(cf: Record<string, unknown> | null): string | undefined {
+  if (!cf) return undefined;
+  const candidateKeys = [
+    'resolution_note',
+    'resolution_notes',
+    'resolution',
+    'closure_note',
+    'closure_notes',
+    'resolution_text',
+  ];
+  for (const key of candidateKeys) {
+    if (Object.prototype.hasOwnProperty.call(cf, key)) {
+      const val = cf[key];
+      if (typeof val === 'string') {
+        return stripHtmlText(val).slice(0, 600);
+      }
+      if (val === null) return '';
+    }
+  }
+  return undefined;
+}
+
+const RES_NOTES_CACHE_FILE = '/tmp/freshops_res_notes_cache.json';
+const resolutionNotesCache = new Map<string, string | null>();
+const ticketUpdatedAtMap = new Map<string, string>();
+const ticketGroupMap = new Map<string, string>();
+const hostGroupNameMap = new Map<string, Map<number, string>>();
+let resNotesCacheLoaded = false;
+
+function resolveRawTicketGroup(
+  t: Pick<FreshserviceTicketRaw, 'groups' | 'group_name' | 'group_id'>,
+  groupMap: Map<number, string>
+): string {
+  if (typeof t.groups === 'string' && t.groups.trim()) return t.groups.trim();
+  if (Array.isArray(t.groups) && t.groups.length > 0) {
+    const names = t.groups
+      .map((g) => (typeof g === 'string' ? g.trim() : g?.name?.trim() || ''))
+      .filter(Boolean);
+    if (names.length > 0) return names.join(', ');
+  } else if (
+    t.groups &&
+    typeof t.groups === 'object' &&
+    !Array.isArray(t.groups) &&
+    t.groups.name?.trim()
+  ) {
+    return t.groups.name.trim();
+  }
+  if (typeof t.group_name === 'string' && t.group_name.trim()) return t.group_name.trim();
+  return t.group_id ? groupMap.get(t.group_id) || `Group #${t.group_id}` : 'Service Desk';
+}
+
+function loadResolutionNotesCache() {
+  if (resNotesCacheLoaded) return;
+  resNotesCacheLoaded = true;
+  try {
+    if (fs.existsSync(RES_NOTES_CACHE_FILE)) {
+      const raw = fs.readFileSync(RES_NOTES_CACHE_FILE, 'utf8');
+      const parsed = JSON.parse(raw) as Record<string, string | null>;
+      if (parsed && typeof parsed === 'object') {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v === null || typeof v === 'string') {
+            resolutionNotesCache.set(k, v);
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore corrupt or inaccessible cache file
+  }
+}
+
+function persistResolutionNotesCache() {
+  try {
+    while (resolutionNotesCache.size > 6000) {
+      const oldest = resolutionNotesCache.keys().next().value;
+      if (!oldest) break;
+      resolutionNotesCache.delete(oldest);
+    }
+    const obj: Record<string, string | null> = {};
+    for (const [k, v] of resolutionNotesCache.entries()) {
+      obj[k] = v;
+    }
+    fs.writeFileSync(RES_NOTES_CACHE_FILE, JSON.stringify(obj), 'utf8');
+  } catch {
+    // Ignore cache write errors
+  }
 }
 
 function normalizeFreshserviceHost(rawDomain: string | undefined): string | null {
@@ -346,6 +679,7 @@ async function fetchFreshservicePaginated<T>(
 async function startServer() {
   const app = express();
   app.use(express.json({limit: '2mb'}));
+  app.use('/api', requireAuthorizedUser);
 
   const aiInsightsCache = new Map<string, {createdAtMs: number; payload: unknown}>();
 
@@ -563,6 +897,218 @@ async function startServer() {
     }
   });
 
+  app.post('/api/facilities-ai-summary', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || !geminiClient) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured. Please check your API key in the Settings > Secrets panel.',
+      });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown> | undefined;
+    if (!body || typeof body !== 'object' || typeof body.digest !== 'object' || body.digest === null) {
+      res.status(400).json({error: 'Invalid request payload: Facilities digest is required.'});
+      return;
+    }
+
+    const forceRefresh = Boolean(body.forceRefresh);
+    const rawDigest = body.digest as Record<string, unknown>;
+
+    // Server-side defense-in-depth scrubbing to guarantee zero staff or requester names reach the model
+    const scrubValue = (val: unknown): unknown => {
+      if (typeof val === 'string') {
+        return scrubPersonalNames(val, []).slice(0, 600);
+      }
+      if (Array.isArray(val)) {
+        return val.slice(0, 40).map(scrubValue);
+      }
+      if (val && typeof val === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+          const lowerKey = k.toLowerCase();
+          if (
+            lowerKey.includes('requester') ||
+            lowerKey.includes('agent') ||
+            lowerKey.includes('staff') ||
+            lowerKey.includes('email')
+          ) {
+            continue;
+          }
+          out[k] = scrubValue(v);
+        }
+        return out;
+      }
+      return val;
+    };
+
+    const sanitizedDigest = scrubValue(rawDigest);
+    const serializedDigest = `facilities_v3:${JSON.stringify(sanitizedDigest).slice(0, 14000)}`;
+
+    const cached = aiInsightsCache.get(serializedDigest);
+    if (!forceRefresh && cached && Date.now() - cached.createdAtMs < 15 * 60_000) {
+      res.json(cached.payload);
+      return;
+    }
+
+    const deptName =
+      typeof (sanitizedDigest as Record<string, unknown>)?.departmentName === 'string' &&
+      String((sanitizedDigest as Record<string, unknown>).departmentName).trim()
+        ? String((sanitizedDigest as Record<string, unknown>).departmentName).trim()
+        : 'Facilities';
+    const requestPrompt = `Write crisp bullet items for ${deptName} summary and recommendations from this anonymized ticket digest.\n\nANONYMIZED DIGEST (JSON):\n${JSON.stringify(sanitizedDigest).slice(0, 14000)}`;
+    const requestConfig = {
+      systemInstruction:
+        `You write ultra-crisp, executive-ready ${deptName} bullet summaries for fire district leadership. Never invent numbers, never use SLA terms, and never include personal names. Keep every bullet under 16 words, plain language, zero filler. Return summaryBullets (3 concise bullets covering: 1. opened vs. resolved vs. prior period & backlog change, 2. top/repeat station or battalion + top problem types, 3. tickets open >60 days and main reason if visible) and recommendations (1 to 2 concise actionable bullets).`,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          summaryBullets: {
+            type: Type.ARRAY,
+            items: {type: Type.STRING},
+            description:
+              '3 short, direct summary bullet items (<=16 words each) covering volume/backlog trend, top/repeat stations & issues, and >60-day aging tickets.',
+          },
+          recommendations: {
+            type: Type.ARRAY,
+            items: {type: Type.STRING},
+            description:
+              '1 to 2 short, concrete action bullet items (<=16 words each).',
+          },
+        },
+        required: ['summaryBullets', 'recommendations'],
+      },
+    };
+
+    const isQuotaError = (msg: string) =>
+      msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota');
+    const isTransientOverload = (msg: string) =>
+      msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('high demand');
+    const isRetryableAcrossModels = (msg: string) => isQuotaError(msg) || isTransientOverload(msg);
+
+    const extractFriendlyError = (err: unknown): string => {
+      const raw = err instanceof Error ? err.message : 'Unable to generate Facilities AI summary.';
+      try {
+        const parsed = JSON.parse(raw) as {error?: {message?: string}};
+        if (parsed?.error?.message) return parsed.error.message;
+      } catch {
+        // Not JSON
+      }
+      return raw;
+    };
+
+    const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+    let lastError: unknown = null;
+    let sawQuotaError = false;
+    let sawHighDemandError = false;
+    let responseText = '';
+    let usedModel = '';
+
+    for (const modelName of modelsToTry) {
+      try {
+        const modelConfig =
+          modelName === 'gemini-4-hydrogen'
+            ? {
+                ...requestConfig,
+                thinkingConfig: {thinkingLevel: ThinkingLevel.LOW},
+              }
+            : requestConfig;
+
+        const response = await Promise.race([
+          geminiClient.models.generateContent({
+            model: modelName,
+            contents: requestPrompt,
+            config: modelConfig,
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('503 UNAVAILABLE: Upstream AI request timed out.')), 10000)
+          ),
+        ]);
+        const text = (response.text ?? '').trim();
+        if (text) {
+          responseText = text;
+          usedModel = modelName;
+          break;
+        }
+        lastError = new Error('The AI model returned an empty response.');
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[facilities-ai-summary] ${modelName} failed:`, msg);
+        if (isQuotaError(msg)) sawQuotaError = true;
+        if (isTransientOverload(msg)) sawHighDemandError = true;
+        if (!isRetryableAcrossModels(msg)) break;
+      }
+    }
+
+    if (!responseText) {
+      const rawMsg = lastError instanceof Error ? lastError.message : '';
+      let friendlyMessage = extractFriendlyError(lastError);
+      let status =
+        rawMsg.includes('403') || rawMsg.includes('PERMISSION_DENIED')
+          ? 403
+          : isQuotaError(rawMsg)
+            ? 429
+            : isTransientOverload(rawMsg)
+              ? 503
+              : 502;
+
+      if (sawQuotaError && sawHighDemandError) {
+        status = 429;
+        friendlyMessage =
+          'Free-tier daily quota for Gemini 4 Hydrogen has been reached and the fallback model is experiencing temporary high demand. Please retry shortly.';
+      } else if (sawQuotaError) {
+        status = 429;
+        friendlyMessage =
+          'Free-tier Gemini API quota has been exceeded. Select a billing-enabled API key in Settings > Secrets or retry after quota resets.';
+      }
+
+      res.status(status).json({error: friendlyMessage});
+      return;
+    }
+
+    try {
+      const parsed = JSON.parse(responseText) as {
+        summaryBullets?: string[];
+        recommendations?: string[];
+      };
+      const summaryBullets = Array.isArray(parsed.summaryBullets)
+        ? parsed.summaryBullets
+            .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+            .map((s) => s.trim())
+            .slice(0, 4)
+        : [];
+      const recommendations = Array.isArray(parsed.recommendations)
+        ? parsed.recommendations
+            .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+            .map((s) => s.trim())
+            .slice(0, 3)
+        : [];
+
+      if (summaryBullets.length === 0 && recommendations.length === 0) {
+        res.status(502).json({error: 'The AI response did not include summary items. Please retry.'});
+        return;
+      }
+
+      const payload = {
+        generatedAt: new Date().toISOString(),
+        model: usedModel,
+        summaryBullets,
+        recommendations,
+      };
+      aiInsightsCache.set(serializedDigest, {createdAtMs: Date.now(), payload});
+      if (aiInsightsCache.size > 50) {
+        const oldestKey = aiInsightsCache.keys().next().value;
+        if (oldestKey) aiInsightsCache.delete(oldestKey);
+      }
+      res.json(payload);
+    } catch {
+      res.status(502).json({error: 'Unable to parse structured summary from the AI response. Please retry.'});
+    }
+  });
+
   app.get('/api/freshservice/status', (_req, res) => {
     const host = normalizeFreshserviceHost(process.env.FRESHSERVICE_DOMAIN);
     const hasKey = Boolean(process.env.FRESHSERVICE_API_KEY && process.env.FRESHSERVICE_API_KEY.trim().length > 0);
@@ -572,7 +1118,8 @@ async function startServer() {
     });
   });
 
-  app.get('/api/freshservice/tickets', async (_req, res) => {
+  app.get('/api/freshservice/tickets', async (req, res) => {
+    const caller = (req as AuthenticatedRequest).authz!;
     const host = normalizeFreshserviceHost(process.env.FRESHSERVICE_DOMAIN);
     const apiKey = process.env.FRESHSERVICE_API_KEY?.trim();
 
@@ -586,7 +1133,7 @@ async function startServer() {
 
     try {
       const lookbackSince = new Date(Date.now() - 400 * 86400_000).toISOString();
-      const [rawTickets, rawAgents, rawGroups, statusMap] = await Promise.all([
+      const [rawTickets, rawAgents, rawGroups, rawDepartments, statusMap] = await Promise.all([
         fetchFreshservicePaginated<FreshserviceTicketRaw>(
           host,
           apiKey,
@@ -600,6 +1147,13 @@ async function startServer() {
         fetchFreshservicePaginated<FreshserviceGroupRaw>(host, apiKey, '/api/v2/groups', 'groups', 5).catch(
           () => [] as FreshserviceGroupRaw[]
         ),
+        fetchFreshservicePaginated<FreshserviceDepartmentRaw>(
+          host,
+          apiKey,
+          '/api/v2/departments',
+          'departments',
+          5
+        ).catch(() => [] as FreshserviceDepartmentRaw[]),
         fetchFreshserviceStatusMap(host, apiKey),
       ]);
 
@@ -639,6 +1193,14 @@ async function startServer() {
       for (const g of rawGroups) {
         if (g.name) groupMap.set(g.id, g.name);
       }
+      hostGroupNameMap.set(host, groupMap);
+
+      const departmentMap = new Map<number, string>();
+      for (const d of rawDepartments) {
+        if (d.name) departmentMap.set(d.id, d.name);
+      }
+
+      loadResolutionNotesCache();
 
       const tickets = rawTickets.map((t) => {
         const priority = mapPriority(t.priority);
@@ -649,7 +1211,9 @@ async function startServer() {
         const firstResponseAt = t.stats?.first_responded_at || null;
         const resolvedAt = t.stats?.resolved_at || t.stats?.closed_at || (isClosed ? t.updated_at || null : null);
         const slaTargetHours = slaHoursForPriority(priority);
-        const dueBy = t.due_by || new Date(createdMs + slaTargetHours * 3600_000).toISOString();
+        const explicitDueMs = t.due_by ? new Date(t.due_by).getTime() : NaN;
+        const hasExplicitDueBy = Boolean(t.due_by && Number.isFinite(explicitDueMs));
+        const dueBy = hasExplicitDueBy ? t.due_by! : '';
 
         const firstResponseHours =
           firstResponseAt && Number.isFinite(createdMs)
@@ -661,10 +1225,14 @@ async function startServer() {
             ? Math.max(0.1, Number(((new Date(resolvedAt).getTime() - createdMs) / 3600_000).toFixed(2)))
             : null;
 
-        const dueMs = new Date(dueBy).getTime();
         const slaBreached = resolvedAt
-          ? new Date(resolvedAt).getTime() > dueMs
-          : !isClosed && (Boolean(t.is_escalated) || Date.now() > dueMs);
+          ? hasExplicitDueBy
+            ? new Date(resolvedAt).getTime() > explicitDueMs
+            : Boolean(t.is_escalated)
+          : !isClosed &&
+            (typeof t.is_escalated === 'boolean'
+              ? t.is_escalated
+              : hasExplicitDueBy && Date.now() > explicitDueMs);
 
         const inlineFullName =
           [t.requester?.first_name, t.requester?.last_name].filter(Boolean).join(' ').trim() ||
@@ -679,27 +1247,84 @@ async function startServer() {
           (t.requester_id ? `Requester #${t.requester_id}` : 'Employee');
         const requesterEmail = inlineEmail || dirEntry?.email || null;
 
+        const rawDescText =
+          (typeof t.description_text === 'string' && t.description_text.trim()) ||
+          (typeof t.description === 'string' ? stripHtmlText(t.description) : '');
+        const cleanDescription = rawDescText.slice(0, 600);
+
+        const updatedKey = t.updated_at || '';
+        ticketUpdatedAtMap.set(`${host}:${t.id}`, updatedKey);
+        const cacheKey = `${host}:${t.id}:${updatedKey}`;
+
+        const cf = t.custom_fields && typeof t.custom_fields === 'object' ? t.custom_fields : null;
+        const hasInlineResField =
+          Object.prototype.hasOwnProperty.call(t, 'resolution_notes') ||
+          Object.prototype.hasOwnProperty.call(t, 'resolution_notes_html');
+        const cfResolutionNote = extractCustomResolutionNote(cf);
+
+        let resolvedNoteProp: {resolutionNotes: string | null} | Record<string, never> = {};
+        if (hasInlineResField) {
+          const rawRes =
+            (typeof t.resolution_notes === 'string' && stripHtmlText(t.resolution_notes)) ||
+            (typeof t.resolution_notes_html === 'string' ? stripHtmlText(t.resolution_notes_html) : '');
+          const cleanNote = rawRes.slice(0, 600) || null;
+          resolutionNotesCache.set(cacheKey, cleanNote);
+          resolvedNoteProp = {resolutionNotes: cleanNote};
+        } else if (cfResolutionNote !== undefined) {
+          const cleanNote = cfResolutionNote || null;
+          resolutionNotesCache.set(cacheKey, cleanNote);
+          resolvedNoteProp = {resolutionNotes: cleanNote};
+        } else if (resolutionNotesCache.has(cacheKey)) {
+          resolvedNoteProp = {resolutionNotes: resolutionNotesCache.get(cacheKey) ?? null};
+        }
+
+        const deptFromId = t.department_id ? departmentMap.get(t.department_id) : undefined;
+        const reqDeptId = t.requester?.department_ids?.[0];
+        const reqDeptName =
+          t.requester?.department_names?.[0]?.trim() ||
+          (reqDeptId ? departmentMap.get(reqDeptId) : undefined);
+        const cfStation = cf
+          ? String(cf.station || cf.fire_station || cf.location || cf.site || cf.facility || '').trim()
+          : '';
+        const cfBattalion = cf
+          ? String(cf.battalion || cf.battalion_name || cf.division || cf.district || '').trim()
+          : '';
+        const combinedText = `${t.subject || ''} ${cleanDescription} ${t.department_name || ''} ${deptFromId || ''} ${reqDeptName || ''} ${t.requester?.location_name || ''}`;
+        const stationMatch =
+          cfStation ||
+          t.requester?.location_name?.trim() ||
+          deptFromId ||
+          reqDeptName ||
+          t.department_name?.trim() ||
+          combinedText.match(/\b(?:Station|Stn\.?)\s*#?\s*(\d{1,3}|[A-Z]\d?)\b/i)?.[0] ||
+          '';
+        const battalionMatch =
+          cfBattalion ||
+          combinedText.match(/\b(?:Battalion|Batt\.?|Bn\.?)\s*#?\s*(\d{1,2})\b/i)?.[0] ||
+          '';
+
+        const rawTicketState =
+          (typeof t.state === 'string' && t.state.trim()) ||
+          (typeof t.sla_state === 'string' && t.sla_state.trim()) ||
+          (cf && typeof cf.ticket_state === 'string' && cf.ticket_state.trim()) ||
+          '';
+        const isTicketEscalatedOverdue =
+          !isClosed &&
+          (typeof t.is_escalated === 'boolean'
+            ? t.is_escalated
+            : hasExplicitDueBy && Date.now() > explicitDueMs);
+        const state = rawTicketState || (isTicketEscalatedOverdue ? 'Overdue' : status);
+
         return {
           id: t.id,
           subject: t.subject || `Ticket #${t.id}`,
           status,
+          state,
           priority,
           type: mapType(t.type),
           category: t.category || t.sub_category || 'General IT',
           agent: t.responder_id ? agentMap.get(t.responder_id) || `Agent #${t.responder_id}` : 'Unassigned',
-          group: (() => {
-            if (typeof t.groups === 'string' && t.groups.trim()) return t.groups.trim();
-            if (Array.isArray(t.groups) && t.groups.length > 0) {
-              const names = t.groups
-                .map((g) => (typeof g === 'string' ? g.trim() : g?.name?.trim() || ''))
-                .filter(Boolean);
-              if (names.length > 0) return names.join(', ');
-            } else if (t.groups && typeof t.groups === 'object' && !Array.isArray(t.groups) && t.groups.name?.trim()) {
-              return t.groups.name.trim();
-            }
-            if (typeof t.group_name === 'string' && t.group_name.trim()) return t.group_name.trim();
-            return t.group_id ? groupMap.get(t.group_id) || `Group #${t.group_id}` : 'Service Desk';
-          })(),
+          group: resolveRawTicketGroup(t, groupMap),
           source: mapSource(t.source),
           requester: requesterName,
           requesterEmail,
@@ -712,18 +1337,194 @@ async function startServer() {
           slaTargetHours,
           slaBreached,
           reopenedCount: t.stats?.reopened_at ? 1 : 0,
+          ...resolvedNoteProp,
+          ...(cleanDescription ? {description: cleanDescription} : {}),
+          ...(stationMatch ? {station: stationMatch.replace(/^Stn\.?\s*/i, 'Station ')} : {}),
+          ...(battalionMatch ? {battalion: battalionMatch.replace(/^(?:Batt\.?|Bn\.?)\s*/i, 'Battalion ')} : {}),
         };
       });
+
+      for (const tk of tickets) {
+        ticketGroupMap.set(`${host}:${tk.id}`, tk.group);
+      }
+
+      const visibleTickets = caller.allDepartments
+        ? tickets
+        : tickets.filter((tk) => isCallerDepartmentAllowed(tk.group, caller));
+
+      const departments = caller.allDepartments
+        ? Array.from(
+            new Set([
+              ...Array.from(groupMap.values()).map((n) => n.trim()).filter(Boolean),
+              ...tickets.map((tk) => tk.group.trim()).filter(Boolean),
+            ])
+          ).sort((a, b) => a.localeCompare(b))
+        : Array.from(
+            new Set(visibleTickets.map((tk) => tk.group.trim()).filter(Boolean))
+          ).sort((a, b) => a.localeCompare(b));
 
       res.json({
         domain: host,
         syncedAt: new Date().toISOString(),
-        tickets,
+        tickets: visibleTickets,
+        departments,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to fetch tickets from Freshservice.';
       res.status(502).json({error: message});
     }
+  });
+
+  app.post('/api/freshservice/hydrate-resolution-notes', async (req, res) => {
+    const caller = (req as AuthenticatedRequest).authz!;
+    const host = normalizeFreshserviceHost(process.env.FRESHSERVICE_DOMAIN);
+    const apiKey = process.env.FRESHSERVICE_API_KEY?.trim();
+    if (!host || !apiKey) {
+      res.status(400).json({error: 'Freshservice credentials are not configured.'});
+      return;
+    }
+
+    const rawIds = Array.isArray(req.body?.ticketIds) ? (req.body.ticketIds as unknown[]) : [];
+    const parsedIds = Array.from(
+      new Set(
+        rawIds
+          .map((id) => Number(id))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      )
+    ).slice(0, 120);
+
+    // Fail closed for restricted users: only hydrate ticket IDs verified to belong to their assigned departments
+    const requestedIds = caller.allDepartments
+      ? parsedIds
+      : parsedIds.filter((id) => {
+          const knownGroup = ticketGroupMap.get(`${host}:${id}`);
+          return knownGroup !== undefined && isCallerDepartmentAllowed(knownGroup, caller);
+        });
+
+    if (requestedIds.length === 0) {
+      res.json({notes: {}, rateLimited: false, remainingUncachedCount: 0});
+      return;
+    }
+
+    loadResolutionNotesCache();
+
+    const notes: Record<number, string | null> = {};
+    const uncachedIds: number[] = [];
+
+    for (const id of requestedIds) {
+      const knownUpdatedAt = ticketUpdatedAtMap.get(`${host}:${id}`);
+      if (knownUpdatedAt !== undefined) {
+        const key = `${host}:${id}:${knownUpdatedAt}`;
+        if (resolutionNotesCache.has(key)) {
+          notes[id] = resolutionNotesCache.get(key) ?? null;
+          continue;
+        }
+      } else {
+        const prefix = `${host}:${id}:`;
+        let matchedKey: string | undefined;
+        for (const k of resolutionNotesCache.keys()) {
+          if (k.startsWith(prefix)) {
+            matchedKey = k;
+            break;
+          }
+        }
+        if (matchedKey) {
+          notes[id] = resolutionNotesCache.get(matchedKey) ?? null;
+          continue;
+        }
+      }
+      uncachedIds.push(id);
+    }
+
+    const MAX_FETCH_PER_CALL = 20;
+    const toFetch = uncachedIds.slice(0, MAX_FETCH_PER_CALL);
+    const authHeader = `Basic ${Buffer.from(`${apiKey}:X`).toString('base64')}`;
+
+    let rateLimited = false;
+    let retryAfterSec = 0;
+    let addedCacheEntries = false;
+
+    const CHUNK_SIZE = 4;
+    for (let i = 0; i < toFetch.length; i += CHUNK_SIZE) {
+      const chunk = toFetch.slice(i, i + CHUNK_SIZE);
+      let minRemaining = Number.POSITIVE_INFINITY;
+
+      await Promise.all(
+        chunk.map(async (id) => {
+          try {
+            const response = await fetch(`https://${host}/api/v2/tickets/${id}`, {
+              headers: {
+                Authorization: authHeader,
+                'Content-Type': 'application/json',
+              },
+            });
+            const remRaw = response.headers.get('x-ratelimit-remaining');
+            const remNum = remRaw !== null ? Number(remRaw) : NaN;
+            if (Number.isFinite(remNum)) {
+              minRemaining = Math.min(minRemaining, remNum);
+            }
+
+            if (response.status === 429) {
+              rateLimited = true;
+              const retryRaw = Number(response.headers.get('retry-after') || 20);
+              retryAfterSec = Math.max(retryAfterSec, Number.isFinite(retryRaw) && retryRaw > 0 ? Math.min(60, retryRaw) : 20);
+              return;
+            }
+            if (!response.ok) return;
+
+            const payload = (await response.json()) as {ticket?: FreshserviceTicketRaw};
+            const ticket = payload?.ticket;
+            if (!ticket) return;
+
+            const rawRes =
+              (typeof ticket.resolution_notes === 'string' && stripHtmlText(ticket.resolution_notes)) ||
+              (typeof ticket.resolution_notes_html === 'string'
+                ? stripHtmlText(ticket.resolution_notes_html)
+                : '') ||
+              extractCustomResolutionNote(
+                ticket.custom_fields && typeof ticket.custom_fields === 'object' ? ticket.custom_fields : null
+              ) ||
+              '';
+            const cleanNote = rawRes.slice(0, 600) || null;
+            const updatedAt = ticket.updated_at || ticketUpdatedAtMap.get(`${host}:${id}`) || '';
+            const latestGroup = resolveRawTicketGroup(
+              ticket,
+              hostGroupNameMap.get(host) ?? new Map<number, string>()
+            );
+            ticketUpdatedAtMap.set(`${host}:${id}`, updatedAt);
+            ticketGroupMap.set(`${host}:${id}`, latestGroup);
+            resolutionNotesCache.set(`${host}:${id}:${updatedAt}`, cleanNote);
+            addedCacheEntries = true;
+            if (isCallerDepartmentAllowed(latestGroup, caller)) {
+              notes[id] = cleanNote;
+            }
+          } catch {
+            // Skip transient ticket fetch failure
+          }
+        })
+      );
+
+      if (rateLimited) break;
+      if (minRemaining <= 12 && i + CHUNK_SIZE < toFetch.length) {
+        rateLimited = true;
+        retryAfterSec = 15;
+        break;
+      }
+    }
+
+    if (addedCacheEntries) {
+      persistResolutionNotesCache();
+    }
+
+    const fetchedOrCachedCount = Object.keys(notes).length;
+    const remainingUncachedCount = Math.max(0, requestedIds.length - fetchedOrCachedCount);
+
+    res.json({
+      notes,
+      rateLimited,
+      ...(rateLimited ? {retryAfterSec: retryAfterSec || 15} : {}),
+      remainingUncachedCount,
+    });
   });
 
   app.post('/api/sparkline-anomaly-detail', (req, res) => {

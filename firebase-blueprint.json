@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "AuthorizedUser": {
+      "title": "Authorized User",
+      "description": "Allowlisted Google Workspace user explicitly granted access to FreshOps Analytics, with role and department scoping.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase Google Workspace email address (matches document ID).",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional display name for the user in the admin directory.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "description": "Access role determining whether the user can open Settings and manage users.",
+          "enum": ["admin", "user"]
+        },
+        "allDepartments": {
+          "type": "boolean",
+          "description": "True when the user is allowed to view tickets across all departments."
+        },
+        "departments": {
+          "type": "array",
+          "description": "Bounded list (max 50) of Freshservice department/group names the user may access when allDepartments is false."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase email of the admin who originally added this user (immutable).",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$"
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who originally added this user (immutable).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who last updated this record.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user was added (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user record was last modified."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "allDepartments",
+        "departments",
+        "addedByEmail",
+        "addedByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSettings": {
+      "title": "Workspace Settings",
+      "description": "Admin-managed analytics and workspace visibility settings shared across authorized users.",
+      "type": "object",
+      "properties": {
+        "anomalyDetectionEnabled": {
+          "type": "boolean",
+          "description": "Whether statistical anomaly detection overlays are enabled in Overview charts."
+        },
+        "anomalySensitivity": {
+          "type": "string",
+          "description": "Deviation sensitivity tier for anomaly detection.",
+          "enum": ["sensitive", "standard", "strict"]
+        },
+        "criticalVolumeAlertEnabled": {
+          "type": "boolean",
+          "description": "Whether the critical incoming ticket volume alert banner is enabled."
+        },
+        "criticalVolumeThreshold": {
+          "type": "integer",
+          "description": "Positive integer ticket count threshold (1 to 1000000)."
+        },
+        "freshserviceDomain": {
+          "type": "string",
+          "description": "Optional custom Freshservice domain override for deep links.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "hiddenViews": {
+          "type": "array",
+          "description": "Bounded list (max 6) of workspace view IDs hidden from the sidebar."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when workspace settings were last updated."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who last updated workspace settings.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "anomalyDetectionEnabled",
+        "anomalySensitivity",
+        "criticalVolumeAlertEnabled",
+        "criticalVolumeThreshold",
+        "freshserviceDomain",
+        "hiddenViews",
+        "updatedAt",
+        "updatedByUid"
+      ]
+    }
+  },
+  "firestore": {
+    "/authorizedUsers/{email}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Allowlist of approved users keyed by normalized lowercase email address."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Singleton workspace configuration stored at document ID 'settings'."
+    }
+  }
+}
