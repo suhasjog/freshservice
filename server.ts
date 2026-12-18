@@ -16,6 +16,27 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const PRIMARY_OWNER_EMAIL = 'sujog@cccfpd.org';
+const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+const MIN_EMAIL_LENGTH = 5;
+const MAX_EMAIL_LENGTH = 128;
+
+function isValidEmailAddress(email: string): boolean {
+  if (email.length < MIN_EMAIL_LENGTH || email.length > MAX_EMAIL_LENGTH) return false;
+  if (email.includes('..')) return false;
+  return EMAIL_REGEX.test(email);
+}
+
+function normalizeBattalionLabel(raw: string): string {
+  const trimmed = raw.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return '';
+  return trimmed.replace(
+    /^(?:(?:battalion|batt|bn)(?=\s|#|\d|$)|(?:batt|bn)\.)\s*#?\s*/i,
+    (match, offset: number, full: string) => {
+      const rest = full.slice(offset + match.length);
+      return rest ? 'Battalion ' : 'Battalion';
+    }
+  );
+}
 
 interface FirebaseAppletConfig {
   projectId?: string;
@@ -57,6 +78,7 @@ interface AuthorizedCaller {
   role: 'admin' | 'user';
   allDepartments: boolean;
   departments: string[];
+  impersonatedBy?: string;
 }
 
 interface AuthenticatedRequest extends express.Request {
@@ -87,11 +109,13 @@ function isCallerDepartmentAllowed(
 
 async function lookupAuthorizedCallerFromFirestore(
   email: string,
-  idToken: string
+  idToken: string,
+  options?: {forImpersonation?: boolean}
 ): Promise<
   | {ok: true; role: 'admin' | 'user'; allDepartments: boolean; departments: string[]}
-  | {ok: false; status: 403 | 503; error: string}
+  | {ok: false; status: 403 | 404 | 503; error: string}
 > {
+  const forImpersonation = Boolean(options?.forImpersonation);
   if (!firebaseRuntimeConfig) {
     return {ok: false, status: 503, error: 'Authentication service is not configured.'};
   }
@@ -107,11 +131,22 @@ async function lookupAuthorizedCallerFromFirestore(
       },
       signal: controller.signal,
     });
-    if (resp.status === 404 || resp.status === 403) {
+    if (resp.status === 404) {
+      return forImpersonation
+        ? {ok: false, status: 404, error: 'The requested user is not in the approved users list.'}
+        : {
+            ok: false,
+            status: 403,
+            error: 'Access denied. Your account is not authorized for this workspace.',
+          };
+    }
+    if (resp.status === 403) {
       return {
         ok: false,
         status: 403,
-        error: 'Access denied. Your account is not authorized for this workspace.',
+        error: forImpersonation
+          ? 'Access denied. Unable to inspect the requested user account.'
+          : 'Access denied. Your account is not authorized for this workspace.',
       };
     }
     if (!resp.ok) {
@@ -135,7 +170,9 @@ async function lookupAuthorizedCallerFromFirestore(
       return {
         ok: false,
         status: 403,
-        error: 'Access denied. No departments are assigned to your account.',
+        error: forImpersonation
+          ? 'Cannot view as this user because they have no assigned departments.'
+          : 'Access denied. No departments are assigned to your account.',
       };
     }
     return {ok: true, role, allDepartments, departments};
@@ -180,30 +217,98 @@ async function requireAuthorizedUser(
     return;
   }
 
+  let realCaller: AuthorizedCaller;
   if (email === PRIMARY_OWNER_EMAIL) {
-    (req as AuthenticatedRequest).authz = {
+    realCaller = {
       uid: decoded.uid,
       email,
       role: 'admin',
       allDepartments: true,
       departments: [],
     };
+  } else {
+    const lookup = await lookupAuthorizedCallerFromFirestore(email, token);
+    if (!lookup.ok) {
+      res.status(lookup.status).json({error: lookup.error});
+      return;
+    }
+    realCaller = {
+      uid: decoded.uid,
+      email,
+      role: lookup.role,
+      allDepartments: lookup.allDepartments,
+      departments: lookup.departments,
+    };
+  }
+
+  const rawImpersonate = req.headers['x-impersonate-user'];
+  if (rawImpersonate === undefined || rawImpersonate === '') {
+    (req as AuthenticatedRequest).authz = realCaller;
     next();
     return;
   }
 
-  const lookup = await lookupAuthorizedCallerFromFirestore(email, token);
-  if (!lookup.ok) {
-    res.status(lookup.status).json({error: lookup.error});
+  if (typeof rawImpersonate !== 'string') {
+    res.status(400).json({error: 'Invalid impersonation header.'});
     return;
   }
 
+  const targetEmail = rawImpersonate.trim().toLowerCase();
+  if (!targetEmail) {
+    (req as AuthenticatedRequest).authz = realCaller;
+    next();
+    return;
+  }
+
+  // Verify admin role BEFORE validating/looking up target user to prevent user enumeration
+  if (realCaller.role !== 'admin') {
+    res.status(403).json({error: 'Only administrators can assume another user identity.'});
+    return;
+  }
+
+  if (!isValidEmailAddress(targetEmail)) {
+    res.status(400).json({error: 'Invalid target user email address.'});
+    return;
+  }
+
+  if (targetEmail === PRIMARY_OWNER_EMAIL) {
+    res.status(403).json({error: 'Cannot assume the identity of the primary owner account.'});
+    return;
+  }
+
+  if (targetEmail === realCaller.email) {
+    res.status(400).json({error: 'Cannot assume your own identity.'});
+    return;
+  }
+
+  const targetLookup = await lookupAuthorizedCallerFromFirestore(targetEmail, token, {
+    forImpersonation: true,
+  });
+  if (!targetLookup.ok) {
+    res.status(targetLookup.status).json({error: targetLookup.error});
+    return;
+  }
+
+  // Prevent a department-scoped admin from widening access beyond their own departments
+  if (!realCaller.allDepartments) {
+    const widensScope =
+      targetLookup.allDepartments ||
+      !targetLookup.departments.every((d) => isCallerDepartmentAllowed(d, realCaller));
+    if (widensScope) {
+      res.status(403).json({
+        error: 'You cannot assume the identity of a user with broader department access than your own.',
+      });
+      return;
+    }
+  }
+
   (req as AuthenticatedRequest).authz = {
-    uid: decoded.uid,
-    email,
-    role: lookup.role,
-    allDepartments: lookup.allDepartments,
-    departments: lookup.departments,
+    uid: realCaller.uid,
+    email: targetEmail,
+    role: targetLookup.role,
+    allDepartments: targetLookup.allDepartments,
+    departments: targetLookup.departments,
+    impersonatedBy: realCaller.email,
   };
   next();
 }
@@ -681,7 +786,7 @@ async function startServer() {
   app.use(express.json({limit: '2mb'}));
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Vary', 'Authorization');
+    res.setHeader('Vary', 'Authorization, X-Impersonate-User');
     next();
   });
   app.use('/api', requireAuthorizedUser);
@@ -1310,7 +1415,9 @@ async function startServer() {
           ? String(cf.station || cf.fire_station || cf.location || cf.site || cf.facility || '').trim()
           : '';
         const cfBattalion = cf
-          ? String(cf.battalion || cf.battalion_name || cf.division || cf.district || '').trim()
+          ? [cf.battalion, cf.battalion_name, cf.division, cf.district]
+              .map((v) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''))
+              .find((v) => v.length > 0) || ''
           : '';
         const combinedText = `${t.subject || ''} ${cleanDescription} ${t.department_name || ''} ${deptFromId || ''} ${reqDeptName || ''} ${t.requester?.location_name || ''}`;
         const stationMatch =
@@ -1363,7 +1470,7 @@ async function startServer() {
           ...resolvedNoteProp,
           ...(cleanDescription ? {description: cleanDescription} : {}),
           ...(stationMatch ? {station: stationMatch.replace(/^Stn\.?\s*/i, 'Station ')} : {}),
-          ...(battalionMatch ? {battalion: battalionMatch.replace(/^(?:Batt\.?|Bn\.?)\s*/i, 'Battalion ')} : {}),
+          ...(battalionMatch ? {battalion: normalizeBattalionLabel(battalionMatch)} : {}),
         };
       });
 

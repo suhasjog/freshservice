@@ -5,6 +5,7 @@ import type {
   TicketStatus,
   TicketType,
 } from '../types/ticket';
+import {normalizeBattalionLabel} from './ticketLocation';
 import {isTicketClosedStatus} from './ticketStatus';
 
 function parseCsvRows(text: string): string[][] {
@@ -366,7 +367,7 @@ function mapRawObjectList(items: Record<string, unknown>[]): TicketRecord[] {
       ...(hasResolutionField ? {resolutionNotes: cleanResolutionNotes || null} : {}),
       ...(cleanDescription ? {description: cleanDescription} : {}),
       ...(stationMatch ? {station: stationMatch.replace(/^Stn\.?\s*/i, 'Station ')} : {}),
-      ...(battalionMatch ? {battalion: battalionMatch.replace(/^(?:Batt\.?|Bn\.?)\s*/i, 'Battalion ')} : {}),
+      ...(battalionMatch ? {battalion: normalizeBattalionLabel(battalionMatch)} : {}),
     });
   });
 

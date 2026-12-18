@@ -26,6 +26,7 @@ import {
   Sun,
   TrendingUp,
   Upload,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import cccfpdShieldEmblem from './assets/images/cccfpd_shield_emblem_17954588627
 import {authorizedFetch} from './firebase';
 import {saveWorkspaceSettings, subscribeWorkspaceSettings} from './services/accessService';
 import {
+  type AuthorizedUserRecord,
   clampDepartmentFilterList,
   clampSingleDepartmentFilter,
   type EffectiveUserAccess,
@@ -308,8 +310,19 @@ function loadSavedSettings(): AppSettings {
 }
 
 export default function App() {
-  const {isAuthorized, access, signOutUser} = useAuth();
+  const {
+    isAuthorized,
+    access,
+    realAccess,
+    isImpersonating,
+    impersonationNotice,
+    startImpersonation,
+    stopImpersonation,
+    clearImpersonationNotice,
+    signOutUser,
+  } = useAuth();
   const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
+  const [reopenUsersOnReturn, setReopenUsersOnReturn] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -324,14 +337,33 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  if (!isAuthorized || !access) {
+  const handleStopAndOpenUsers = useCallback(() => {
+    setReopenUsersOnReturn(true);
+    stopImpersonation();
+  }, [stopImpersonation]);
+
+  const handleStopImpersonation = useCallback(() => {
+    setReopenUsersOnReturn(false);
+    stopImpersonation();
+  }, [stopImpersonation]);
+
+  if (!isAuthorized || !access || !realAccess) {
     return <AuthGate theme={theme} onToggleTheme={toggleTheme} />;
   }
 
   return (
     <AuthenticatedWorkspace
-      key={access.email}
+      key={`${realAccess.email}|${isImpersonating ? access.email : ''}`}
       access={access}
+      realAccess={realAccess}
+      isImpersonating={isImpersonating}
+      impersonationNotice={impersonationNotice}
+      onDismissImpersonationNotice={clearImpersonationNotice}
+      onImpersonateUser={startImpersonation}
+      onStopImpersonation={handleStopImpersonation}
+      onSwitchImpersonatedUser={handleStopAndOpenUsers}
+      initialOpenUsersSettings={!isImpersonating && reopenUsersOnReturn}
+      onConsumedInitialUsersSettings={() => setReopenUsersOnReturn(false)}
       theme={theme}
       onChangeTheme={setTheme}
       onToggleTheme={toggleTheme}
@@ -342,6 +374,15 @@ export default function App() {
 
 interface AuthenticatedWorkspaceProps {
   access: EffectiveUserAccess;
+  realAccess: EffectiveUserAccess;
+  isImpersonating: boolean;
+  impersonationNotice: string | null;
+  onDismissImpersonationNotice: () => void;
+  onImpersonateUser: (user: AuthorizedUserRecord) => {ok: boolean; error?: string};
+  onStopImpersonation: () => void;
+  onSwitchImpersonatedUser: () => void;
+  initialOpenUsersSettings: boolean;
+  onConsumedInitialUsersSettings: () => void;
   theme: ThemeMode;
   onChangeTheme: (next: ThemeMode) => void;
   onToggleTheme: () => void;
@@ -350,6 +391,15 @@ interface AuthenticatedWorkspaceProps {
 
 function AuthenticatedWorkspace({
   access,
+  realAccess,
+  isImpersonating,
+  impersonationNotice,
+  onDismissImpersonationNotice,
+  onImpersonateUser,
+  onStopImpersonation,
+  onSwitchImpersonatedUser,
+  initialOpenUsersSettings,
+  onConsumedInitialUsersSettings,
   theme,
   onChangeTheme,
   onToggleTheme,
@@ -484,8 +534,22 @@ function AuthenticatedWorkspace({
   });
   const [inspectedTicket, setInspectedTicket] = useState<TicketRecord | null>(null);
   const [isImportOpen, setIsImportOpen] = useState<boolean>(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
-  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general');
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(
+    () => isAdmin && initialOpenUsersSettings
+  );
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>(
+    () => (initialOpenUsersSettings ? 'users' : 'general')
+  );
+
+  useEffect(() => {
+    if (initialOpenUsersSettings) {
+      if (isAdmin) {
+        setSettingsSection('users');
+        setIsSettingsOpen(true);
+      }
+      onConsumedInitialUsersSettings();
+    }
+  }, [initialOpenUsersSettings, isAdmin, onConsumedInitialUsersSettings]);
   const [isInitialSyncing, setIsInitialSyncing] = useState<boolean>(true);
   const [isRefreshingLive, setIsRefreshingLive] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -588,7 +652,7 @@ function AuthenticatedWorkspace({
 
   const handleChangeSettings = useCallback(
     (next: AppSettings) => {
-      if (!isAdmin) return;
+      if (!isAdmin || isImpersonating) return;
       setAppSettings(next);
       if (settingsSaveTimerRef.current !== null) {
         window.clearTimeout(settingsSaveTimerRef.current);
@@ -600,7 +664,7 @@ function AuthenticatedWorkspace({
         });
       }, 1200);
     },
-    [isAdmin]
+    [isAdmin, isImpersonating]
   );
 
   const accessRef = useRef<EffectiveUserAccess>(access);
@@ -1473,13 +1537,20 @@ function AuthenticatedWorkspace({
     departments?: string[]
   ) => {
     if (!isAdmin) return;
-    setRawTickets(nextTickets);
+    const scopedTicketsNext = access.allDepartments
+      ? nextTickets
+      : nextTickets.filter((t) => isDepartmentAllowed(t.group, access));
+    setRawTickets(scopedTicketsNext);
     if (Array.isArray(departments)) {
-      setServerDepartments(departments);
+      setServerDepartments(
+        access.allDepartments
+          ? departments
+          : departments.filter((d) => isDepartmentAllowed(d, access))
+      );
     }
     setSourceMeta({
       ...meta,
-      ticketCount: nextTickets.filter((t) => isDepartmentAllowed(t.group, access)).length,
+      ticketCount: scopedTicketsNext.length,
     });
     resetGlobalFilters();
     setExplorerFilters(DEFAULT_EXPLORER_FILTERS);
@@ -1524,9 +1595,11 @@ function AuthenticatedWorkspace({
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.title = `${currentViewLabel} · FreshOps Analytics`;
+      document.title = isImpersonating
+        ? `[Viewing as ${access.displayName || access.email}] ${currentViewLabel} · FreshOps Analytics`
+        : `${currentViewLabel} · FreshOps Analytics`;
     }
-  }, [currentViewLabel]);
+  }, [currentViewLabel, isImpersonating, access.displayName, access.email]);
 
   const handleSelectTab = (tab: ActiveTab) => {
     if (tab !== 'explorer') {
@@ -1791,7 +1864,19 @@ function AuthenticatedWorkspace({
           )}
 
           <div className="pt-2.5 border-t border-md-outline-variant/50 flex items-center justify-between gap-2">
-            <div className="min-w-0" title={access.email}>
+            <div
+              className={`min-w-0 ${isImpersonating ? 'border-l-2 border-md-warning pl-2' : ''}`}
+              title={
+                isImpersonating
+                  ? `Viewing as ${access.email} (signed in as ${realAccess.email})`
+                  : access.email
+              }
+            >
+              {isImpersonating && (
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-md-warning leading-tight">
+                  Viewing as
+                </p>
+              )}
               <p className="text-xs font-semibold text-md-on-surface truncate">
                 {access.displayName || access.email}
               </p>
@@ -1808,7 +1893,7 @@ function AuthenticatedWorkspace({
               type="button"
               onClick={() => void onSignOut()}
               aria-label="Sign out"
-              title={`Sign out (${access.email})`}
+              title={`Sign out (${realAccess.email})`}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-full text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container transition-colors shrink-0 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -1822,6 +1907,79 @@ function AuthenticatedWorkspace({
       <div className="flex-1 flex flex-col min-w-0">
         {/* Material 3 Top App Bar */}
         <header className="bg-md-surface-low/95 backdrop-blur-sm border-b border-md-outline-variant/60 sticky top-0 z-30">
+          {isImpersonating && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-md-warning-container text-md-on-warning-container border-b border-md-warning/40"
+            >
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                  <UserCheck className="w-4 h-4 text-md-warning shrink-0" />
+                  <span className="font-semibold">
+                    Viewing as {access.displayName || access.email}
+                  </span>
+                  {access.displayName &&
+                    access.displayName.toLowerCase() !== access.email.toLowerCase() && (
+                      <span className="font-mono text-[11px] opacity-85 truncate max-w-[220px]">
+                        ({access.email})
+                      </span>
+                    )}
+                  <span aria-hidden="true" className="opacity-60">
+                    ·
+                  </span>
+                  <span
+                    title={access.allDepartments ? 'All departments' : access.departments.join(', ')}
+                  >
+                    {isAdmin ? 'Admin' : 'Standard User'} ·{' '}
+                    {access.allDepartments
+                      ? 'All departments'
+                      : access.departments.length <= 3
+                        ? access.departments.join(', ')
+                        : `${access.departments.slice(0, 3).join(', ')} +${access.departments.length - 3} more`}
+                  </span>
+                  <span className="hidden xl:inline opacity-75">
+                    · Signed in as {realAccess.email}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onSwitchImpersonatedUser}
+                    className="px-2.5 py-1 text-xs font-medium rounded-full border border-md-on-warning-container/35 hover:bg-md-on-warning-container/10 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    Switch user
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onStopImpersonation}
+                    className="px-3 py-1 text-xs font-semibold rounded-full bg-md-on-warning-container text-md-warning-container hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                  >
+                    Return to my account
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          {!isImpersonating && impersonationNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-md-primary-container text-md-on-primary-container border-b border-md-primary/25"
+            >
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium">{impersonationNotice}</span>
+                <button
+                  type="button"
+                  onClick={onDismissImpersonationNotice}
+                  aria-label="Dismiss notice"
+                  className="p-1 rounded-full hover:bg-md-on-primary-container/10 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -2577,6 +2735,11 @@ function AuthenticatedWorkspace({
           isOpen={isAdmin && isSettingsOpen}
           isAdmin={isAdmin}
           currentUserEmail={access.email}
+          realUserEmail={realAccess.email}
+          realAccess={realAccess}
+          isImpersonating={isImpersonating}
+          onImpersonateUser={onImpersonateUser}
+          onStopImpersonation={onStopImpersonation}
           availableDepartments={availableDepartments}
           initialSection={settingsSection}
           onClose={() => setIsSettingsOpen(false)}

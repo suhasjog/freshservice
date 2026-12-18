@@ -12,7 +12,7 @@ import {
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
-import {auth, db, handleFirestoreError, OperationType} from '../firebase';
+import {auth, db, getImpersonatedUserEmail, handleFirestoreError, OperationType} from '../firebase';
 import type {AppSettings, WorkspaceViewId} from '../types/ticket';
 import {
   type AuthorizedUserRecord,
@@ -106,6 +106,9 @@ export interface UpsertAuthorizedUserInput {
 }
 
 export async function addAuthorizedUser(input: UpsertAuthorizedUserInput): Promise<void> {
+  if (getImpersonatedUserEmail()) {
+    throw new Error('Return to your own account before adding or editing users.');
+  }
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.email || !currentUser.emailVerified) {
     throw new Error('You must be signed in with a verified admin account.');
@@ -163,6 +166,9 @@ export async function updateAuthorizedUser(
   rawEmail: string,
   input: Omit<UpsertAuthorizedUserInput, 'email'>
 ): Promise<void> {
+  if (getImpersonatedUserEmail()) {
+    throw new Error('Return to your own account before adding or editing users.');
+  }
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.email || !currentUser.emailVerified) {
     throw new Error('You must be signed in with a verified admin account.');
@@ -201,6 +207,9 @@ export async function updateAuthorizedUser(
 }
 
 export async function removeAuthorizedUser(rawEmail: string): Promise<void> {
+  if (getImpersonatedUserEmail()) {
+    throw new Error('Return to your own account before removing users.');
+  }
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.email || !currentUser.emailVerified) {
     throw new Error('You must be signed in with a verified admin account.');
@@ -289,6 +298,9 @@ export function subscribeWorkspaceSettings(
 }
 
 export async function saveWorkspaceSettings(settings: AppSettings): Promise<void> {
+  if (getImpersonatedUserEmail()) {
+    return;
+  }
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.emailVerified) return;
 

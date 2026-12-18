@@ -8,6 +8,7 @@ import {
   Search,
   Shield,
   Trash2,
+  UserCheck,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -18,6 +19,8 @@ import {
 } from '../../services/accessService';
 import {
   type AuthorizedUserRecord,
+  canAssumeIdentity,
+  type EffectiveUserAccess,
   MAX_DEPARTMENT_NAME_LENGTH,
   MAX_DEPARTMENTS,
   MAX_DISPLAY_NAME_LENGTH,
@@ -29,6 +32,10 @@ import {
 
 interface UserAccessSectionProps {
   currentUserEmail: string;
+  realUserEmail: string;
+  realAccess: EffectiveUserAccess;
+  isImpersonating?: boolean;
+  onImpersonateUser?: (user: AuthorizedUserRecord) => {ok: boolean; error?: string};
   availableDepartments: string[];
 }
 
@@ -57,6 +64,10 @@ function readableError(err: unknown): string {
 
 export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
   currentUserEmail,
+  realUserEmail,
+  realAccess,
+  isImpersonating = false,
+  onImpersonateUser,
   availableDepartments,
 }) => {
   const [users, setUsers] = useState<AuthorizedUserRecord[]>([]);
@@ -144,6 +155,7 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isImpersonating) return;
     setFormError(null);
     setFormSuccess(null);
     setSubmitting(true);
@@ -224,6 +236,7 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
   }, [users, searchQuery]);
 
   const normalizedCaller = normalizeEmail(currentUserEmail);
+  const normalizedRealCaller = normalizeEmail(realUserEmail);
 
   return (
     <div className="space-y-6">
@@ -233,15 +246,19 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
         </h3>
         <p className="text-xs text-md-on-surface-variant leading-relaxed">
           Only explicitly listed Google Workspace accounts can sign in. Assign each user a role and
-          the departments they are allowed to view. Only admins can open Settings.
+          the departments they are allowed to view, or select View as on any added user to preview
+          their exact workspace.
         </p>
       </div>
 
       {/* Add User Form */}
       <form
         onSubmit={handleCreateUser}
-        className="p-4 sm:p-5 rounded-2xl border border-md-outline-variant/60 bg-md-surface-low space-y-4"
+        className={`p-4 sm:p-5 rounded-2xl border border-md-outline-variant/60 bg-md-surface-low space-y-4 ${
+          isImpersonating ? 'opacity-60' : ''
+        }`}
       >
+        <fieldset disabled={isImpersonating} className="space-y-4 min-w-0 border-0 p-0 m-0">
         <div className="flex items-center gap-2 text-xs font-semibold text-md-on-surface">
           <UserPlus className="w-4 h-4 text-md-primary shrink-0" />
           <span>Add approved user</span>
@@ -462,6 +479,7 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
             <span>{submitting ? 'Adding…' : 'Add User'}</span>
           </button>
         </div>
+        </fieldset>
       </form>
 
       {/* Approved Users List */}
@@ -527,9 +545,10 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
             </div>
           ) : (
             filteredUsers.map((u) => {
-              const isSelf = u.email === normalizedCaller;
-              const isEditing = editingEmail === u.email;
-              const isConfirmingRemove = confirmRemoveEmail === u.email;
+              const isSelf = u.email === normalizedRealCaller;
+              const isViewing = isImpersonating && u.email === normalizedCaller;
+              const isEditing = !isImpersonating && editingEmail === u.email;
+              const isConfirmingRemove = !isImpersonating && confirmRemoveEmail === u.email;
               const isRemoving = removingEmail === u.email;
 
               if (isEditing) {
@@ -658,6 +677,11 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                       ) : (
                         <span className="font-mono text-xs sm:text-[13px]">{u.email}</span>
                       )}
+                      {isViewing && (
+                        <span className="ml-1.5 text-[11px] font-medium text-md-warning">
+                          (viewing)
+                        </span>
+                      )}
                       {isSelf && (
                         <span className="ml-1.5 text-[11px] font-normal text-md-primary">
                           (you)
@@ -689,7 +713,8 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  {!isImpersonating && (
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     {isConfirmingRemove ? (
                       <>
                         <button
@@ -712,6 +737,33 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                       </>
                     ) : (
                       <>
+                        {!isSelf && onImpersonateUser && (() => {
+                          const assumeCheck = canAssumeIdentity(realAccess, u);
+                          return (
+                            <button
+                              type="button"
+                              disabled={!assumeCheck.allowed}
+                              onClick={() => {
+                                setListError(null);
+                                setConfirmRemoveEmail(null);
+                                const result = onImpersonateUser(u);
+                                if (!result.ok && result.error) {
+                                  setListError(result.error);
+                                }
+                              }}
+                              aria-label={`View workspace as ${u.email}`}
+                              title={
+                                assumeCheck.allowed
+                                  ? `View workspace as ${u.displayName || u.email}`
+                                  : assumeCheck.reason
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full text-md-primary hover:bg-md-primary-container/60 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <UserCheck className="w-3 h-3" />
+                              <span>View as</span>
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={() => startEditing(u)}
@@ -738,6 +790,7 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                       </>
                     )}
                   </div>
+                  )}
                 </div>
               );
             })

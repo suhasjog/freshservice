@@ -182,3 +182,39 @@ export function clampSingleDepartmentFilter(
   return findDepartmentMatch(selected, allowedOptions) ?? 'All';
 }
 
+export function canAssumeIdentity(
+  actor: Pick<EffectiveUserAccess, 'email' | 'role' | 'allDepartments' | 'departments'> | null,
+  target: Pick<EffectiveUserAccess, 'email' | 'role' | 'allDepartments' | 'departments'>
+): {allowed: boolean; reason?: string} {
+  if (!actor || actor.role !== 'admin') {
+    return {allowed: false, reason: 'Only administrators can view as another user.'};
+  }
+  const targetEmail = normalizeEmail(target.email);
+  if (!isValidEmailAddress(targetEmail)) {
+    return {allowed: false, reason: 'Invalid user email address.'};
+  }
+  if (isPrimaryOwnerEmail(targetEmail)) {
+    return {allowed: false, reason: 'Cannot assume the primary owner account.'};
+  }
+  if (targetEmail === normalizeEmail(actor.email)) {
+    return {allowed: false, reason: 'You are already viewing your own account.'};
+  }
+  if (!target.allDepartments && target.departments.length === 0) {
+    return {allowed: false, reason: 'This user has no assigned departments.'};
+  }
+  if (!actor.allDepartments) {
+    if (target.allDepartments) {
+      return {allowed: false, reason: 'This user has access to all departments.'};
+    }
+    const coversAll = target.departments.every((dept) => isDepartmentAllowed(dept, actor));
+    if (!coversAll) {
+      return {
+        allowed: false,
+        reason: 'This user has access to departments outside your assigned scope.',
+      };
+    }
+  }
+  return {allowed: true};
+}
+
+

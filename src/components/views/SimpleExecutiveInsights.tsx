@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AlertCircle, ChevronDown, ChevronRight, RefreshCw} from 'lucide-react';
 import {authorizedFetch} from '../../firebase';
 import type {TicketRecord} from '../../types/ticket';
+import {normalizeBattalionLabel} from '../../utils/ticketLocation';
 
 interface FacilitiesAiSummaryResponse {
   generatedAt: string;
@@ -56,7 +57,10 @@ function extractStationLabel(t: TicketRecord): string | null {
 }
 
 function extractBattalionLabel(t: TicketRecord): string | null {
-  if (t.battalion && t.battalion.trim()) return t.battalion.trim();
+  if (t.battalion && t.battalion.trim()) {
+    const normalized = normalizeBattalionLabel(t.battalion);
+    if (normalized) return normalized;
+  }
   const hay = `${t.station || ''} ${t.subject} ${t.description || ''}`;
   const m = hay.match(/\b(?:Battalion|Batt\.?|Bn\.?)\s*#?\s*(\d{1,2})\b/i);
   if (m) return `Battalion ${m[1]}`;

@@ -15,10 +15,12 @@ import {
   SlidersHorizontal,
   Sun,
   TrendingUp,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import type {AnomalySensitivity, AppSettings, WorkspaceViewId} from '../../types/ticket';
+import type {AuthorizedUserRecord, EffectiveUserAccess} from '../../utils/accessControl';
 import {DEFAULT_HIDDEN_VIEWS, type ThemeMode} from '../../App';
 import {
   DEFAULT_FRESHSERVICE_DOMAIN,
@@ -32,6 +34,11 @@ interface SettingsModalProps {
   isOpen: boolean;
   isAdmin: boolean;
   currentUserEmail: string;
+  realUserEmail: string;
+  realAccess: EffectiveUserAccess;
+  isImpersonating: boolean;
+  onImpersonateUser: (user: AuthorizedUserRecord) => {ok: boolean; error?: string};
+  onStopImpersonation: () => void;
   availableDepartments: string[];
   initialSection?: SettingsSectionId;
   onClose: () => void;
@@ -127,6 +134,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   isAdmin,
   currentUserEmail,
+  realUserEmail,
+  realAccess,
+  isImpersonating,
+  onImpersonateUser,
+  onStopImpersonation,
   availableDepartments,
   initialSection = 'general',
   onClose,
@@ -291,13 +303,49 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
+        {isImpersonating && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-md-warning-container border border-md-warning/40 text-xs text-md-on-warning-container"
+          >
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <UserCheck className="w-4 h-4 text-md-warning shrink-0 mt-0.5" />
+              <span className="leading-relaxed">
+                Viewing as <strong className="font-semibold font-mono">{currentUserEmail}</strong>.
+                Workspace settings and user access are read-only until you return to your own
+                account.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onStopImpersonation();
+              }}
+              className="px-3 py-1.5 text-xs font-semibold rounded-full bg-md-on-warning-container text-md-warning-container hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Return to my account
+            </button>
+          </div>
+        )}
+
         {activeSection === 'users' ? (
           <UserAccessSection
             currentUserEmail={currentUserEmail}
+            realUserEmail={realUserEmail}
+            realAccess={realAccess}
+            isImpersonating={isImpersonating}
+            onImpersonateUser={(target) => {
+              const result = onImpersonateUser(target);
+              if (result.ok) {
+                onClose();
+              }
+              return result;
+            }}
             availableDepartments={availableDepartments}
           />
         ) : (
-        <div className="space-y-6">
+        <fieldset disabled={isImpersonating} className={`space-y-6 min-w-0 border-0 p-0 m-0 ${isImpersonating ? 'opacity-65' : ''}`}>
         {/* Workspace Views Visibility Section */}
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -744,7 +792,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
           </div>
         </div>
-        </div>
+        </fieldset>
         )}
 
         {/* Footer Actions */}
@@ -752,7 +800,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {activeSection === 'general' ? (
             <button
               type="button"
-              disabled={isDefault}
+              disabled={isDefault || isImpersonating}
               onClick={onResetDefaults}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-md-on-surface-variant hover:text-md-on-surface disabled:opacity-40 cursor-pointer"
             >

@@ -64,6 +64,17 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+let activeImpersonatedUserEmail: string | null = null;
+
+export function setImpersonatedUserEmail(email: string | null): void {
+  const normalized = (email || '').trim().toLowerCase();
+  activeImpersonatedUserEmail = normalized || null;
+}
+
+export function getImpersonatedUserEmail(): string | null {
+  return activeImpersonatedUserEmail;
+}
+
 export async function authorizedFetch(
   input: string | URL | Request,
   init: RequestInit = {}
@@ -78,6 +89,11 @@ export async function authorizedFetch(
   const token = await currentUser.getIdToken();
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
+  if (activeImpersonatedUserEmail) {
+    headers.set('X-Impersonate-User', activeImpersonatedUserEmail);
+  } else {
+    headers.delete('X-Impersonate-User');
+  }
   return fetch(input, {
     ...init,
     headers,

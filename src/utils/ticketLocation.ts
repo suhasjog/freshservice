@@ -11,9 +11,22 @@ export function extractTicketLocation(t: TicketRecord): string {
   return 'Unspecified';
 }
 
+export function normalizeBattalionLabel(raw: string): string {
+  const trimmed = raw.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return '';
+  return trimmed.replace(
+    /^(?:(?:battalion|batt|bn)(?=\s|#|\d|$)|(?:batt|bn)\.)\s*#?\s*/i,
+    (match, offset: number, full: string) => {
+      const rest = full.slice(offset + match.length);
+      return rest ? 'Battalion ' : 'Battalion';
+    }
+  );
+}
+
 export function extractTicketBattalion(t: TicketRecord): string {
   if (t.battalion && t.battalion.trim()) {
-    return t.battalion.trim().replace(/^(?:Batt\.?|Bn\.?)\s*/i, 'Battalion ');
+    const normalized = normalizeBattalionLabel(t.battalion);
+    if (normalized) return normalized;
   }
   const hay = `${t.station || ''} ${t.subject} ${t.description || ''}`;
   const m = hay.match(/\b(?:Battalion|Batt\.?|Bn\.?)\s*#?\s*(\d{1,2})\b/i);
