@@ -169,6 +169,78 @@ service cloud.firestore {
         && isValidUid(data.updatedByUid);
     }
 
+    function validExplorerColumnKeys() {
+      return [
+        'id',
+        'subject',
+        'agent',
+        'type',
+        'priority',
+        'status',
+        'state',
+        'group',
+        'source',
+        'requester',
+        'createdAt',
+        'dueBy',
+        'firstResponseHours',
+        'resolutionHours',
+        'sla'
+      ];
+    }
+
+    function isValidColumnWidth(widths, key) {
+      return !(key in widths)
+        || (widths[key] is int && widths[key] >= 72 && widths[key] <= 720);
+    }
+
+    function isValidExplorerColumnWidths(widths) {
+      return widths is map
+        && widths.size() <= 15
+        && widths.keys().hasOnly(validExplorerColumnKeys())
+        && isValidColumnWidth(widths, 'id')
+        && isValidColumnWidth(widths, 'subject')
+        && isValidColumnWidth(widths, 'agent')
+        && isValidColumnWidth(widths, 'type')
+        && isValidColumnWidth(widths, 'priority')
+        && isValidColumnWidth(widths, 'status')
+        && isValidColumnWidth(widths, 'state')
+        && isValidColumnWidth(widths, 'group')
+        && isValidColumnWidth(widths, 'source')
+        && isValidColumnWidth(widths, 'requester')
+        && isValidColumnWidth(widths, 'createdAt')
+        && isValidColumnWidth(widths, 'dueBy')
+        && isValidColumnWidth(widths, 'firstResponseHours')
+        && isValidColumnWidth(widths, 'resolutionHours')
+        && isValidColumnWidth(widths, 'sla');
+    }
+
+    function isValidUserPreferences(data) {
+      return data.keys().hasAll([
+          'explorerColumnOrder',
+          'explorerHiddenColumns',
+          'explorerColumnWidths',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && data.keys().hasOnly([
+          'explorerColumnOrder',
+          'explorerHiddenColumns',
+          'explorerColumnWidths',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && data.explorerColumnOrder is list
+        && data.explorerColumnOrder.size() <= 15
+        && data.explorerColumnOrder.hasOnly(validExplorerColumnKeys())
+        && data.explorerHiddenColumns is list
+        && data.explorerHiddenColumns.size() <= 14
+        && data.explorerHiddenColumns.hasOnly(validExplorerColumnKeys())
+        && isValidExplorerColumnWidths(data.explorerColumnWidths)
+        && data.updatedAt is timestamp
+        && isValidUid(data.updatedByUid);
+    }
+
     // ---------- Authorized Users Allowlist ----------
     match /authorizedUsers/{email} {
       // Users can read only their own allowlist entry; admins can read any entry.
@@ -252,6 +324,42 @@ service cloud.firestore {
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time
         && isAdmin();
+
+      allow delete: if false;
+    }
+
+    // ---------- Per-User Preferences ----------
+    match /userPreferences/{email} {
+      // Strictly self-only: each authorized user can read and save only their own preferences.
+      allow get: if isVerifiedUser()
+        && isValidEmailId(email)
+        && callerEmail() == email
+        && isAuthorizedUser();
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidEmailId(email)
+        && callerEmail() == email
+        && isAuthorizedUser()
+        && isValidUserPreferences(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidEmailId(email)
+        && callerEmail() == email
+        && isAuthorizedUser()
+        && isValidUserPreferences(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'explorerColumnOrder',
+          'explorerHiddenColumns',
+          'explorerColumnWidths',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
 
       allow delete: if false;
     }

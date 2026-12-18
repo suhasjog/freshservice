@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -7,9 +7,12 @@ import {
   ArrowUpDown,
   BarChart3,
   ChevronDown,
+  Columns3,
   Download,
   ExternalLink,
   Filter,
+  GripVertical,
+  RotateCcw,
   Search,
   X,
 } from 'lucide-react';
@@ -33,6 +36,19 @@ import {
   ColumnFilterPopover,
   type ColumnFilterRule,
 } from './ColumnFilterPopover';
+import {getImpersonatedUserEmail} from '../../firebase';
+import {
+  EXPLORER_COLUMN_KEYS,
+  EXPLORER_MAX_COLUMN_WIDTH,
+  EXPLORER_MAX_HIDDEN_COLUMNS,
+  type ExplorerColumnKey,
+  type ExplorerColumnPreferences,
+  sanitizeExplorerColumnPreferences,
+  saveUserExplorerColumnPrefs,
+  serializeExplorerColumnPreferences,
+  subscribeUserExplorerColumnPrefs,
+} from '../../services/userPreferencesService';
+import {normalizeEmail} from '../../utils/accessControl';
 
 export interface ExplorerFilterState {
   search: string;
@@ -92,6 +108,8 @@ interface TicketExplorerViewProps {
   filters: ExplorerFilterState;
   canSwitchDepartments?: boolean;
   accessScopeKey?: string;
+  userEmail?: string;
+  canPersistPreferences?: boolean;
   freshserviceDomain?: string | null;
   backLabel?: string;
   onBack?: () => void;
@@ -100,47 +118,118 @@ interface TicketExplorerViewProps {
   onCreateChart?: (subset: TicketRecord[], label: string) => void;
 }
 
-type ColumnKey =
-  | 'id'
-  | 'subject'
-  | 'agent'
-  | 'type'
-  | 'priority'
-  | 'status'
-  | 'state'
-  | 'group'
-  | 'source'
-  | 'requester'
-  | 'createdAt'
-  | 'dueBy'
-  | 'firstResponseHours'
-  | 'resolutionHours'
-  | 'sla';
+type ColumnKey = ExplorerColumnKey;
 
 interface ColumnDef {
   key: ColumnKey;
   label: string;
   dataType: ColumnDataType;
   alignRight?: boolean;
+  defaultWidth: number;
+  minWidth: number;
 }
 
 const COLUMNS: ColumnDef[] = [
-  {key: 'id', label: 'ID', dataType: 'number'},
-  {key: 'subject', label: 'Subject', dataType: 'text'},
-  {key: 'agent', label: 'Agent', dataType: 'text'},
-  {key: 'type', label: 'Type', dataType: 'text'},
-  {key: 'priority', label: 'Priority', dataType: 'text'},
-  {key: 'status', label: 'Status', dataType: 'text'},
-  {key: 'state', label: 'State', dataType: 'text'},
-  {key: 'group', label: 'Group', dataType: 'text'},
-  {key: 'source', label: 'Source', dataType: 'text'},
-  {key: 'requester', label: 'Requester', dataType: 'text'},
-  {key: 'createdAt', label: 'Created', dataType: 'date', alignRight: true},
-  {key: 'dueBy', label: 'Due By', dataType: 'date', alignRight: true},
-  {key: 'firstResponseHours', label: 'First Resp.', dataType: 'number', alignRight: true},
-  {key: 'resolutionHours', label: 'Resolution', dataType: 'number', alignRight: true},
-  {key: 'sla', label: 'SLA', dataType: 'text', alignRight: true},
+  {key: 'id', label: 'ID', dataType: 'number', defaultWidth: 100, minWidth: 74},
+  {key: 'subject', label: 'Subject', dataType: 'text', defaultWidth: 280, minWidth: 140},
+  {key: 'agent', label: 'Agent', dataType: 'text', defaultWidth: 150, minWidth: 92},
+  {key: 'type', label: 'Type', dataType: 'text', defaultWidth: 132, minWidth: 88},
+  {key: 'priority', label: 'Priority', dataType: 'text', defaultWidth: 100, minWidth: 78},
+  {key: 'status', label: 'Status', dataType: 'text', defaultWidth: 120, minWidth: 80},
+  {key: 'state', label: 'State', dataType: 'text', defaultWidth: 120, minWidth: 82},
+  {key: 'group', label: 'Group', dataType: 'text', defaultWidth: 160, minWidth: 96},
+  {key: 'source', label: 'Source', dataType: 'text', defaultWidth: 96, minWidth: 74},
+  {key: 'requester', label: 'Requester', dataType: 'text', defaultWidth: 196, minWidth: 112},
+  {key: 'createdAt', label: 'Created', dataType: 'date', alignRight: true, defaultWidth: 116, minWidth: 92},
+  {key: 'dueBy', label: 'Due By', dataType: 'date', alignRight: true, defaultWidth: 156, minWidth: 96},
+  {
+    key: 'firstResponseHours',
+    label: 'First Resp.',
+    dataType: 'number',
+    alignRight: true,
+    defaultWidth: 118,
+    minWidth: 92,
+  },
+  {
+    key: 'resolutionHours',
+    label: 'Resolution',
+    dataType: 'number',
+    alignRight: true,
+    defaultWidth: 116,
+    minWidth: 90,
+  },
+  {key: 'sla', label: 'SLA', dataType: 'text', alignRight: true, defaultWidth: 96, minWidth: 72},
 ];
+
+const COLUMN_MAP: Record<ColumnKey, ColumnDef> = COLUMNS.reduce(
+  (acc, col) => {
+    acc[col.key] = col;
+    return acc;
+  },
+  {} as Record<ColumnKey, ColumnDef>
+);
+
+const DEFAULT_COLUMN_ORDER: ColumnKey[] = [...EXPLORER_COLUMN_KEYS];
+const COLUMN_MIN_WIDTHS: Partial<Record<ColumnKey, number>> = COLUMNS.reduce(
+  (acc, col) => {
+    acc[col.key] = col.minWidth;
+    return acc;
+  },
+  {} as Partial<Record<ColumnKey, number>>
+);
+const MAX_COLUMN_WIDTH = EXPLORER_MAX_COLUMN_WIDTH;
+const COLUMN_PREFS_STORAGE_PREFIX = 'freshops_explorer_columns_v2_';
+const DEFAULT_PREFS_SIGNATURE = serializeExplorerColumnPreferences({
+  order: DEFAULT_COLUMN_ORDER,
+  hiddenColumns: [],
+  widths: {},
+});
+
+function getColumnPrefsStorageKey(email: string, canPersist: boolean): string | null {
+  if (!canPersist) return null;
+  const normalized = normalizeEmail(email);
+  return normalized ? `${COLUMN_PREFS_STORAGE_PREFIX}${normalized}` : null;
+}
+
+function clampColumnWidth(key: ColumnKey, rawWidth: number): number {
+  const min = COLUMN_MAP[key]?.minWidth ?? 72;
+  if (!Number.isFinite(rawWidth)) return COLUMN_MAP[key]?.defaultWidth ?? 120;
+  return Math.min(MAX_COLUMN_WIDTH, Math.max(min, Math.round(rawWidth)));
+}
+
+function loadSavedColumnPrefs(storageKey: string | null): ExplorerColumnPreferences {
+  if (!storageKey) {
+    return {order: [...DEFAULT_COLUMN_ORDER], hiddenColumns: [], widths: {}};
+  }
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return {order: [...DEFAULT_COLUMN_ORDER], hiddenColumns: [], widths: {}};
+    const parsed = JSON.parse(raw) as unknown;
+    return sanitizeExplorerColumnPreferences(parsed, COLUMN_MIN_WIDTHS);
+  } catch {
+    return {order: [...DEFAULT_COLUMN_ORDER], hiddenColumns: [], widths: {}};
+  }
+}
+
+function reorderColumnList(
+  order: readonly ColumnKey[],
+  sourceKey: ColumnKey,
+  targetKey: ColumnKey,
+  position: 'before' | 'after'
+): ColumnKey[] {
+  if (sourceKey === targetKey) return [...order];
+  const withoutSource = order.filter((k) => k !== sourceKey);
+  const targetIdx = withoutSource.indexOf(targetKey);
+  if (targetIdx === -1) return [...order];
+  const insertIdx = position === 'after' ? targetIdx + 1 : targetIdx;
+  const next = [
+    ...withoutSource.slice(0, insertIdx),
+    sourceKey,
+    ...withoutSource.slice(insertIdx),
+  ];
+  const unchanged = next.every((k, i) => k === order[i]);
+  return unchanged ? [...order] : next;
+}
 
 const PRIORITY_RANK: Record<string, number> = {
   Urgent: 4,
@@ -334,6 +423,8 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   filters,
   canSwitchDepartments = true,
   accessScopeKey,
+  userEmail = '',
+  canPersistPreferences = true,
   freshserviceDomain,
   backLabel,
   onBack,
@@ -347,6 +438,431 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   const [openFilterCol, setOpenFilterCol] = useState<ColumnKey | null>(null);
   const [page, setPage] = useState<number>(1);
   const pageSize = 25;
+
+  // Per-user persistent column order, visibility & widths
+  const normalizedUserEmail = normalizeEmail(userEmail);
+  const storageKey = getColumnPrefsStorageKey(normalizedUserEmail, canPersistPreferences);
+  const initialColumnPrefs = useMemo(() => loadSavedColumnPrefs(storageKey), [storageKey]);
+  const [columnOrder, setColumnOrder] = useState<ColumnKey[]>(initialColumnPrefs.order);
+  const [hiddenColumns, setHiddenColumns] = useState<ColumnKey[]>(initialColumnPrefs.hiddenColumns);
+  const [columnWidths, setColumnWidths] = useState<Partial<Record<ColumnKey, number>>>(
+    initialColumnPrefs.widths
+  );
+  const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
+  const [prefsSyncStatus, setPrefsSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>(
+    'idle'
+  );
+  const [resizingCol, setResizingCol] = useState<ColumnKey | null>(null);
+  const [draggingCol, setDraggingCol] = useState<ColumnKey | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    key: ColumnKey;
+    position: 'before' | 'after';
+  } | null>(null);
+  const columnsMenuRef = useRef<HTMLDivElement | null>(null);
+  const resizeStateRef = useRef<{
+    key: ColumnKey;
+    startX: number;
+    startWidth: number;
+  } | null>(null);
+  const draggingColRef = useRef<ColumnKey | null>(null);
+  draggingColRef.current = draggingCol;
+  const resizingColRef = useRef<ColumnKey | null>(null);
+  resizingColRef.current = resizingCol;
+  const remoteLoadedRef = useRef(false);
+  const hasPendingLocalEditRef = useRef(false);
+  const lastSavedSignatureRef = useRef<string | null>(null);
+
+  const orderedColumns = useMemo(
+    () => columnOrder.map((key) => COLUMN_MAP[key]).filter(Boolean),
+    [columnOrder]
+  );
+
+  const hiddenColumnSet = useMemo(() => new Set<ColumnKey>(hiddenColumns), [hiddenColumns]);
+
+  const visibleColumns = useMemo(
+    () => orderedColumns.filter((col) => !hiddenColumnSet.has(col.key)),
+    [orderedColumns, hiddenColumnSet]
+  );
+
+  const getColumnWidth = (key: ColumnKey): number =>
+    columnWidths[key] ?? COLUMN_MAP[key].defaultWidth;
+
+  const totalTableWidth = useMemo(
+    () => visibleColumns.reduce((sum, col) => sum + (columnWidths[col.key] ?? col.defaultWidth), 0),
+    [visibleColumns, columnWidths]
+  );
+
+  const isCustomColumnLayout = useMemo(() => {
+    const orderChanged = columnOrder.some((k, i) => k !== DEFAULT_COLUMN_ORDER[i]);
+    const hiddenChanged = hiddenColumns.length > 0;
+    const widthChanged = COLUMNS.some(
+      (col) => columnWidths[col.key] !== undefined && columnWidths[col.key] !== col.defaultWidth
+    );
+    return orderChanged || hiddenChanged || widthChanged;
+  }, [columnOrder, hiddenColumns, columnWidths]);
+
+  const latestPrefsRef = useRef<{
+    prefs: ExplorerColumnPreferences;
+    sig: string;
+    email: string;
+    canPersist: boolean;
+  }>({
+    prefs: {order: columnOrder, hiddenColumns, widths: columnWidths},
+    sig: serializeExplorerColumnPreferences({
+      order: columnOrder,
+      hiddenColumns,
+      widths: columnWidths,
+    }),
+    email: normalizedUserEmail,
+    canPersist: canPersistPreferences,
+  });
+  latestPrefsRef.current = {
+    prefs: {order: columnOrder, hiddenColumns, widths: columnWidths},
+    sig: serializeExplorerColumnPreferences({
+      order: columnOrder,
+      hiddenColumns,
+      widths: columnWidths,
+    }),
+    email: normalizedUserEmail,
+    canPersist: canPersistPreferences,
+  };
+
+  // Close Columns menu on outside click or Escape
+  useEffect(() => {
+    if (!columnsMenuOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (columnsMenuRef.current && !columnsMenuRef.current.contains(event.target as Node)) {
+        setColumnsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setColumnsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [columnsMenuOpen]);
+
+  // Subscribe to the signed-in user's saved column preferences in Firestore
+  useEffect(() => {
+    remoteLoadedRef.current = false;
+    hasPendingLocalEditRef.current = false;
+    lastSavedSignatureRef.current = null;
+
+    if (!canPersistPreferences || !normalizedUserEmail) {
+      setPrefsSyncStatus('idle');
+      return;
+    }
+
+    const unsubscribe = subscribeUserExplorerColumnPrefs(
+      normalizedUserEmail,
+      (remote) => {
+        const isFirstSnapshot = !remoteLoadedRef.current;
+        remoteLoadedRef.current = true;
+
+        if (!remote) {
+          if (isFirstSnapshot && lastSavedSignatureRef.current === null) {
+            lastSavedSignatureRef.current = DEFAULT_PREFS_SIGNATURE;
+          }
+          return;
+        }
+
+        const sanitized = sanitizeExplorerColumnPreferences(remote, COLUMN_MIN_WIDTHS);
+        const remoteSig = serializeExplorerColumnPreferences(sanitized);
+
+        if (isFirstSnapshot) {
+          lastSavedSignatureRef.current = remoteSig;
+          if (!hasPendingLocalEditRef.current) {
+            setColumnOrder(sanitized.order);
+            setHiddenColumns(sanitized.hiddenColumns);
+            setColumnWidths(sanitized.widths);
+            setPrefsSyncStatus('saved');
+            if (storageKey) {
+              try {
+                window.localStorage.setItem(storageKey, JSON.stringify(sanitized));
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+          }
+          return;
+        }
+
+        if (
+          remoteSig !== lastSavedSignatureRef.current &&
+          !hasPendingLocalEditRef.current &&
+          !resizingColRef.current
+        ) {
+          lastSavedSignatureRef.current = remoteSig;
+          setColumnOrder(sanitized.order);
+          setHiddenColumns(sanitized.hiddenColumns);
+          setColumnWidths(sanitized.widths);
+          setPrefsSyncStatus('saved');
+          if (storageKey) {
+            try {
+              window.localStorage.setItem(storageKey, JSON.stringify(sanitized));
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
+        }
+      },
+      () => {
+        remoteLoadedRef.current = true;
+        setPrefsSyncStatus('error');
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [canPersistPreferences, normalizedUserEmail, storageKey]);
+
+  // Cache locally per user & debounce Firestore writes (never during drag-resizing)
+  useEffect(() => {
+    if (resizingCol) return;
+
+    const payload: ExplorerColumnPreferences = {
+      order: columnOrder,
+      hiddenColumns,
+      widths: columnWidths,
+    };
+
+    if (storageKey) {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+
+    if (!canPersistPreferences || !normalizedUserEmail) return;
+    if (!remoteLoadedRef.current || !hasPendingLocalEditRef.current) return;
+
+    const currentSig = serializeExplorerColumnPreferences(payload);
+    if (currentSig === lastSavedSignatureRef.current) {
+      hasPendingLocalEditRef.current = false;
+      return;
+    }
+
+    setPrefsSyncStatus('saving');
+    const timer = window.setTimeout(() => {
+      void saveUserExplorerColumnPrefs(normalizedUserEmail, payload)
+        .then(() => {
+          if (latestPrefsRef.current.sig === currentSig) {
+            lastSavedSignatureRef.current = currentSig;
+            hasPendingLocalEditRef.current = false;
+            setPrefsSyncStatus('saved');
+          }
+        })
+        .catch(() => {
+          setPrefsSyncStatus('error');
+        });
+    }, 900);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    columnOrder,
+    hiddenColumns,
+    columnWidths,
+    resizingCol,
+    canPersistPreferences,
+    normalizedUserEmail,
+    storageKey,
+  ]);
+
+  // Flush any pending unsaved column edit when leaving the view
+  useEffect(() => {
+    return () => {
+      const latest = latestPrefsRef.current;
+      if (
+        !latest.canPersist ||
+        !latest.email ||
+        !remoteLoadedRef.current ||
+        !hasPendingLocalEditRef.current ||
+        getImpersonatedUserEmail()
+      ) {
+        return;
+      }
+      if (latest.sig === lastSavedSignatureRef.current) return;
+      void saveUserExplorerColumnPrefs(latest.email, latest.prefs).catch(() => {
+        // Swallow error on unmount; local cache already holds latest layout.
+      });
+    };
+  }, []);
+
+  const markColumnPrefsDirty = () => {
+    hasPendingLocalEditRef.current = true;
+  };
+
+  const handleToggleColumnVisibility = (colKey: ColumnKey) => {
+    setHiddenColumns((prev) => {
+      const currentlyHidden = prev.includes(colKey);
+      if (currentlyHidden) {
+        markColumnPrefsDirty();
+        return prev.filter((k) => k !== colKey);
+      }
+      const remainingVisibleCount = DEFAULT_COLUMN_ORDER.length - prev.length;
+      if (remainingVisibleCount <= 1 || prev.length >= EXPLORER_MAX_HIDDEN_COLUMNS) {
+        return prev;
+      }
+      markColumnPrefsDirty();
+      return [...prev, colKey];
+    });
+    if (!hiddenColumnSet.has(colKey) && openFilterCol === colKey) {
+      setOpenFilterCol(null);
+    }
+  };
+
+  const handleShowAllColumns = () => {
+    setHiddenColumns((prev) => {
+      if (prev.length === 0) return prev;
+      markColumnPrefsDirty();
+      return [];
+    });
+  };
+
+  const handleResetColumns = () => {
+    markColumnPrefsDirty();
+    setColumnOrder([...DEFAULT_COLUMN_ORDER]);
+    setHiddenColumns([]);
+    setColumnWidths({});
+  };
+
+  const handleResizeStart = (
+    e: React.PointerEvent<HTMLDivElement>,
+    colKey: ColumnKey
+  ) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startWidth = getColumnWidth(colKey);
+    resizeStateRef.current = {key: colKey, startX: e.clientX, startWidth};
+    setResizingCol(colKey);
+    setOpenFilterCol(null);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = resizeStateRef.current;
+    if (!state) return;
+    e.preventDefault();
+    const deltaX = e.clientX - state.startX;
+    const nextWidth = clampColumnWidth(state.key, state.startWidth + deltaX);
+    setColumnWidths((prev) =>
+      prev[state.key] === nextWidth ? prev : {...prev, [state.key]: nextWidth}
+    );
+  };
+
+  const handleResizeEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeStateRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    markColumnPrefsDirty();
+    resizeStateRef.current = null;
+    setResizingCol(null);
+  };
+
+  const handleResizeDoubleClick = (e: React.MouseEvent, colKey: ColumnKey) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setColumnWidths((prev) => {
+      if (prev[colKey] === undefined) return prev;
+      markColumnPrefsDirty();
+      const next = {...prev};
+      delete next[colKey];
+      return next;
+    });
+  };
+
+  const handleColumnDragStart = (e: React.DragEvent<HTMLTableCellElement>, colKey: ColumnKey) => {
+    if (resizingCol || openFilterCol !== null) {
+      e.preventDefault();
+      return;
+    }
+    draggingColRef.current = colKey;
+    setDraggingCol(colKey);
+    setDropTarget(null);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', colKey);
+    } catch {
+      // Ignore sandboxed dataTransfer restrictions
+    }
+  };
+
+  const handleColumnDragOver = (e: React.DragEvent<HTMLTableCellElement>, targetKey: ColumnKey) => {
+    const sourceKey = draggingColRef.current;
+    if (!sourceKey || sourceKey === targetKey) {
+      if (dropTarget) setDropTarget(null);
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rect = e.currentTarget.getBoundingClientRect();
+    const position: 'before' | 'after' =
+      e.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+    setDropTarget((prev) =>
+      prev && prev.key === targetKey && prev.position === position
+        ? prev
+        : {key: targetKey, position}
+    );
+  };
+
+  const handleColumnDrop = (e: React.DragEvent<HTMLTableCellElement>, targetKey: ColumnKey) => {
+    e.preventDefault();
+    const sourceKey = draggingColRef.current;
+    if (sourceKey && sourceKey !== targetKey) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const position: 'before' | 'after' =
+        e.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+      setColumnOrder((prev) => {
+        const next = reorderColumnList(prev, sourceKey, targetKey, position);
+        if (next.some((k, i) => k !== prev[i])) {
+          markColumnPrefsDirty();
+        }
+        return next;
+      });
+    }
+    draggingColRef.current = null;
+    setDraggingCol(null);
+    setDropTarget(null);
+  };
+
+  const handleColumnDragEnd = () => {
+    draggingColRef.current = null;
+    setDraggingCol(null);
+    setDropTarget(null);
+  };
+
+  const handleMoveColumnByKeyboard = (colKey: ColumnKey, direction: -1 | 1) => {
+    setColumnOrder((prev) => {
+      const idx = prev.indexOf(colKey);
+      if (idx === -1) return prev;
+      let neighborIdx = idx + direction;
+      while (
+        neighborIdx >= 0 &&
+        neighborIdx < prev.length &&
+        hiddenColumnSet.has(prev[neighborIdx])
+      ) {
+        neighborIdx += direction;
+      }
+      if (neighborIdx < 0 || neighborIdx >= prev.length) return prev;
+      markColumnPrefsDirty();
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(neighborIdx, 0, moved);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (accessScopeKey === undefined) return;
@@ -502,6 +1018,9 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
   };
 
   const activeColumnFilterCount = Object.values(columnRules).filter(Boolean).length;
+  const hiddenActiveFilterCount = Object.entries(columnRules).filter(
+    ([key, rule]) => Boolean(rule) && hiddenColumnSet.has(key as ColumnKey)
+  ).length;
 
   const hasDrilldownFilters =
     filters.search !== '' ||
@@ -660,12 +1179,150 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
             </h2>
             <p className="text-xs text-md-on-surface-variant font-mono tabular-nums mt-0.5">
               Showing {sorted.length} of {tickets.length} tickets
-              {activeColumnFilterCount > 0 ? ` · ${activeColumnFilterCount} column filter(s) active` : ''}
+              {activeColumnFilterCount > 0
+                ? ` · ${activeColumnFilterCount} column filter(s) active${
+                    hiddenActiveFilterCount > 0 ? ` (${hiddenActiveFilterCount} hidden)` : ''
+                  }`
+                : ''}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <div ref={columnsMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setColumnsMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={columnsMenuOpen}
+              title="Show or hide columns"
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                columnsMenuOpen || hiddenColumns.length > 0
+                  ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                  : 'text-md-on-surface bg-md-surface-low border-md-outline-variant hover:bg-md-surface-container'
+              }`}
+            >
+              <Columns3 className="w-3.5 h-3.5" />
+              <span>Columns</span>
+              {hiddenColumns.length > 0 && (
+                <span className="font-mono tabular-nums text-[11px] opacity-85">
+                  {visibleColumns.length}/{DEFAULT_COLUMN_ORDER.length}
+                </span>
+              )}
+            </button>
+
+            {columnsMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Show or hide table columns"
+                className="absolute right-0 top-full mt-2 w-72 bg-md-surface-lowest border border-md-outline-variant rounded-2xl shadow-lg z-40 overflow-hidden"
+              >
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-md-outline-variant/60 bg-md-surface-low">
+                  <div>
+                    <div className="text-xs font-semibold text-md-on-surface">Columns</div>
+                    <div className="text-[11px] text-md-on-surface-variant font-mono tabular-nums">
+                      {visibleColumns.length} of {DEFAULT_COLUMN_ORDER.length} visible
+                    </div>
+                  </div>
+                  {hiddenColumns.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleShowAllColumns}
+                      className="text-[11px] font-semibold text-md-primary hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-72 overflow-y-auto py-1">
+                  {orderedColumns.map((col) => {
+                    const isHidden = hiddenColumnSet.has(col.key);
+                    const isLastVisible = !isHidden && visibleColumns.length <= 1;
+                    const hasActiveFilter = Boolean(columnRules[col.key]);
+
+                    return (
+                      <label
+                        key={col.key}
+                        title={
+                          isLastVisible
+                            ? 'At least one column must stay visible'
+                            : isHidden
+                              ? `Show ${col.label}`
+                              : `Hide ${col.label}`
+                        }
+                        className={`flex items-center justify-between gap-2 px-3.5 py-1.5 text-xs transition-colors ${
+                          isLastVisible
+                            ? 'opacity-55 cursor-not-allowed'
+                            : 'hover:bg-md-surface-container/70 cursor-pointer'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={!isHidden}
+                            disabled={isLastVisible}
+                            onChange={() => handleToggleColumnVisibility(col.key)}
+                            className="w-3.5 h-3.5 rounded accent-md-primary cursor-pointer disabled:cursor-not-allowed shrink-0"
+                          />
+                          <span
+                            className={`truncate ${
+                              isHidden ? 'text-md-on-surface-variant' : 'text-md-on-surface font-medium'
+                            }`}
+                          >
+                            {col.label}
+                          </span>
+                        </span>
+                        {hasActiveFilter && (
+                          <span
+                            title={`Active filter on ${col.label}`}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium text-md-primary shrink-0"
+                          >
+                            <Filter className="w-3 h-3" />
+                            Filtered
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-t border-md-outline-variant/60 bg-md-surface-low text-[11px] text-md-on-surface-variant">
+                  <span className="leading-tight">
+                    {!canPersistPreferences
+                      ? 'Preview only — changes aren’t saved while viewing as another user.'
+                      : prefsSyncStatus === 'saving'
+                        ? 'Saving to your account…'
+                        : prefsSyncStatus === 'error'
+                          ? 'Saved locally (cloud sync unavailable)'
+                          : prefsSyncStatus === 'saved'
+                            ? 'Saved to your account'
+                            : 'Saves automatically per user'}
+                  </span>
+                  {isCustomColumnLayout && (
+                    <button
+                      type="button"
+                      onClick={handleResetColumns}
+                      className="font-semibold text-md-primary hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+          {isCustomColumnLayout && (
+            <button
+              type="button"
+              onClick={handleResetColumns}
+              title="Reset column visibility, order, and widths to default"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-medium text-md-on-surface bg-md-surface-container hover:bg-md-surface-high rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset columns
+            </button>
+          )}
           {hasAnyFilter && (
             <button
               type="button"
@@ -769,7 +1426,8 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
         </button>
 
         <span className="text-xs text-md-on-surface-variant ml-auto">
-          Click any column title to sort · Click <Filter className="w-3 h-3 inline -mt-0.5" /> on any column for Excel filters
+          Click title to sort · Drag to reorder · Drag edge to resize · Click{' '}
+          <Filter className="w-3 h-3 inline -mt-0.5" /> to filter
         </span>
       </div>
 
@@ -792,46 +1450,106 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
         </div>
       )}
 
-      {/* Excel-style Sortable & Filterable Data Grid */}
-      <div className="overflow-x-auto border-t border-md-outline-variant/60 min-h-[380px]">
-        <table className="w-full text-xs text-left border-collapse">
+      {/* Excel-style Sortable, Filterable, Resizable & Reorderable Data Grid */}
+      <div
+        className={`overflow-x-auto border-t border-md-outline-variant/60 min-h-[380px] ${
+          resizingCol ? 'select-none cursor-col-resize' : ''
+        }`}
+      >
+        <table
+          className="table-fixed text-xs text-left border-collapse"
+          style={{width: `${totalTableWidth}px`, minWidth: '100%'}}
+        >
+          <colgroup>
+            {visibleColumns.map((col) => (
+              <col
+                key={col.key}
+                style={{width: `${columnWidths[col.key] ?? col.defaultWidth}px`}}
+              />
+            ))}
+          </colgroup>
           <thead>
             <tr className="border-b border-md-outline-variant/60 bg-md-surface-low text-md-on-surface-variant">
-              {COLUMNS.map((col, idx) => {
+              {visibleColumns.map((col, idx) => {
                 const isSorted = sortColumn === col.key;
                 const hasRule = Boolean(columnRules[col.key]);
                 const isOpen = openFilterCol === col.key;
-                const alignRightPopover = idx >= COLUMNS.length - 4;
+                const alignRightPopover = idx >= Math.max(0, visibleColumns.length - 4);
+                const isDragging = draggingCol === col.key;
+                const isDropBefore =
+                  dropTarget?.key === col.key && dropTarget.position === 'before';
+                const isDropAfter =
+                  dropTarget?.key === col.key && dropTarget.position === 'after';
+                const isResizing = resizingCol === col.key;
 
                 return (
                   <th
                     key={col.key}
-                    className={`relative py-2.5 px-2.5 font-medium whitespace-nowrap select-none ${
+                    draggable={!resizingCol && openFilterCol === null}
+                    onDragStart={(e) => handleColumnDragStart(e, col.key)}
+                    onDragOver={(e) => handleColumnDragOver(e, col.key)}
+                    onDrop={(e) => handleColumnDrop(e, col.key)}
+                    onDragEnd={handleColumnDragEnd}
+                    onKeyDown={(e) => {
+                      if (openFilterCol !== null) return;
+                      if (e.altKey && e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        handleMoveColumnByKeyboard(col.key, -1);
+                      } else if (e.altKey && e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        handleMoveColumnByKeyboard(col.key, 1);
+                      }
+                    }}
+                    className={`group/col relative py-2.5 pl-2 pr-3 font-medium whitespace-nowrap select-none transition-colors ${
                       col.alignRight ? 'text-right' : 'text-left'
+                    } ${isDragging ? 'opacity-45 bg-md-surface-container' : ''} ${
+                      !resizingCol && openFilterCol === null
+                        ? 'cursor-grab active:cursor-grabbing'
+                        : ''
                     }`}
+                    title="Drag to reorder column (or press Alt + Left/Right arrow)"
                   >
+                    {isDropBefore && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-0 w-0.5 bg-md-primary z-30"
+                      />
+                    )}
+                    {isDropAfter && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 right-0 w-0.5 bg-md-primary z-30"
+                      />
+                    )}
+
                     <div
-                      className={`inline-flex items-center gap-1 ${
+                      className={`flex items-center gap-1 min-w-0 ${
                         col.alignRight ? 'justify-end' : 'justify-start'
                       }`}
                     >
+                      {!col.alignRight && (
+                        <GripVertical
+                          aria-hidden="true"
+                          className="w-3 h-3 shrink-0 text-md-outline/40 group-hover/col:text-md-outline transition-colors"
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={() => toggleSortColumn(col.key)}
-                        className={`inline-flex items-center gap-1 hover:text-md-on-surface cursor-pointer ${
+                        className={`inline-flex items-center gap-1 min-w-0 hover:text-md-on-surface cursor-pointer ${
                           isSorted ? 'text-md-on-surface font-semibold' : ''
                         }`}
                         title={`Sort by ${col.label}`}
                       >
-                        <span>{col.label}</span>
+                        <span className="truncate">{col.label}</span>
                         {isSorted ? (
                           sortDir === 'asc' ? (
-                            <ArrowUp className="w-3 h-3 text-md-primary" />
+                            <ArrowUp className="w-3 h-3 shrink-0 text-md-primary" />
                           ) : (
-                            <ArrowDown className="w-3 h-3 text-md-primary" />
+                            <ArrowDown className="w-3 h-3 shrink-0 text-md-primary" />
                           )
                         ) : (
-                          <ArrowUpDown className="w-3 h-3 text-md-outline/60" />
+                          <ArrowUpDown className="w-3 h-3 shrink-0 text-md-outline/60" />
                         )}
                       </button>
 
@@ -841,7 +1559,7 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                           onClick={() => setOpenFilterCol(isOpen ? null : col.key)}
                           aria-label={`Filter ${col.label} column`}
                           title={`Filter ${col.label}`}
-                          className={`p-0.5 rounded-full transition-colors cursor-pointer ${
+                          className={`p-0.5 shrink-0 rounded-full transition-colors cursor-pointer ${
                             hasRule
                               ? 'bg-md-primary text-md-on-primary hover:brightness-110'
                               : isOpen
@@ -856,25 +1574,67 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                           )}
                         </button>
                       )}
+                      {col.alignRight && (
+                        <GripVertical
+                          aria-hidden="true"
+                          className="w-3 h-3 shrink-0 text-md-outline/40 group-hover/col:text-md-outline transition-colors"
+                        />
+                      )}
                     </div>
 
                     {isOpen && (
-                      <ColumnFilterPopover
-                        columnLabel={col.label}
-                        dataType={col.dataType}
-                        distinctValues={getDistinctValuesForColumn(col.key)}
-                        currentRule={columnRules[col.key]}
-                        sortDir={isSorted ? sortDir : null}
-                        alignRight={alignRightPopover}
-                        onSort={(dir) => {
-                          setSortColumn(col.key);
-                          setSortDir(dir);
-                          setPage(1);
+                      <div
+                        onDragStart={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
                         }}
-                        onApply={(rule) => applyColumnRule(col.key, rule)}
-                        onClose={() => setOpenFilterCol(null)}
-                      />
+                      >
+                        <ColumnFilterPopover
+                          columnLabel={col.label}
+                          dataType={col.dataType}
+                          distinctValues={getDistinctValuesForColumn(col.key)}
+                          currentRule={columnRules[col.key]}
+                          sortDir={isSorted ? sortDir : null}
+                          alignRight={alignRightPopover}
+                          onSort={(dir) => {
+                            setSortColumn(col.key);
+                            setSortDir(dir);
+                            setPage(1);
+                          }}
+                          onApply={(rule) => applyColumnRule(col.key, rule)}
+                          onClose={() => setOpenFilterCol(null)}
+                        />
+                      </div>
                     )}
+
+                    {/* Column Resize Handle */}
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={`Resize ${col.label} column`}
+                      title={`Drag to resize ${col.label} · Double-click to reset width`}
+                      onPointerDown={(e) => handleResizeStart(e, col.key)}
+                      onPointerMove={handleResizeMove}
+                      onPointerUp={handleResizeEnd}
+                      onPointerCancel={handleResizeEnd}
+                      onClick={(e) => e.stopPropagation()}
+                      onDoubleClick={(e) => handleResizeDoubleClick(e, col.key)}
+                      onDragStart={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      className={`absolute inset-y-0 ${
+                        idx === visibleColumns.length - 1 ? 'right-0 w-2.5' : '-right-1.5 w-3'
+                      } z-20 cursor-col-resize touch-none flex items-center justify-center group/resize`}
+                    >
+                      <span
+                        className={`block h-full transition-colors ${
+                          isResizing
+                            ? 'w-0.5 bg-md-primary'
+                            : 'w-px bg-md-outline-variant/60 group-hover/resize:w-0.5 group-hover/resize:bg-md-primary/75'
+                        }`}
+                      />
+                    </div>
                   </th>
                 );
               })}
@@ -893,100 +1653,217 @@ export const TicketExplorerView: React.FC<TicketExplorerViewProps> = ({
                         Math.floor((Date.now() - new Date(t.dueBy).getTime()) / 86400_000)
                       )
                     : 0;
+
+                const renderCell = (col: ColumnDef) => {
+                  switch (col.key) {
+                    case 'id':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 font-mono tabular-nums whitespace-nowrap overflow-hidden text-ellipsis"
+                        >
+                          {ticketUrl ? (
+                            <a
+                              href={ticketUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              title={`Open ticket #${t.id} in Freshservice`}
+                              aria-label={`Open Freshservice ticket #${t.id} in new tab`}
+                              className="inline-flex items-center gap-1 max-w-full text-md-primary hover:underline font-medium"
+                            >
+                              <span className="truncate">#{t.id}</span>
+                              <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="text-md-on-surface-variant">#{t.id}</span>
+                          )}
+                        </td>
+                      );
+                    case 'subject':
+                      return (
+                        <td key={col.key} className="py-2.5 px-2.5 overflow-hidden">
+                          <div className="font-medium text-md-on-surface truncate" title={t.subject}>
+                            {t.subject}
+                          </div>
+                        </td>
+                      );
+                    case 'agent':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-md-on-surface whitespace-nowrap overflow-hidden text-ellipsis"
+                          title={t.agent}
+                        >
+                          {t.agent}
+                        </td>
+                      );
+                    case 'type':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap overflow-hidden text-ellipsis"
+                          title={t.type}
+                        >
+                          {t.type}
+                        </td>
+                      );
+                    case 'priority':
+                      return (
+                        <td
+                          key={col.key}
+                          className={`py-2.5 px-2.5 font-medium whitespace-nowrap overflow-hidden text-ellipsis ${
+                            t.priority === 'Urgent'
+                              ? 'text-md-error'
+                              : t.priority === 'High'
+                                ? 'text-md-warning'
+                                : 'text-md-on-surface-variant'
+                          }`}
+                        >
+                          {t.priority}
+                        </td>
+                      );
+                    case 'status':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap overflow-hidden text-ellipsis"
+                          title={t.status}
+                        >
+                          {t.status}
+                        </td>
+                      );
+                    case 'state':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 whitespace-nowrap overflow-hidden text-ellipsis"
+                          title={t.state || t.status}
+                        >
+                          <span
+                            className={
+                              (t.state || t.status).toLowerCase().includes('overdue')
+                                ? 'inline-block px-2 py-0.5 text-[11px] font-semibold rounded-full bg-md-error-container text-md-on-error-container max-w-full truncate align-middle'
+                                : 'text-md-on-surface-variant'
+                            }
+                          >
+                            {t.state || t.status}
+                          </span>
+                        </td>
+                      );
+                    case 'group':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap overflow-hidden text-ellipsis"
+                          title={t.group}
+                        >
+                          {t.group}
+                        </td>
+                      );
+                    case 'source':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap overflow-hidden text-ellipsis"
+                          title={t.source}
+                        >
+                          {t.source}
+                        </td>
+                      );
+                    case 'requester':
+                      return (
+                        <td key={col.key} className="py-2.5 px-2.5 whitespace-nowrap overflow-hidden">
+                          <div className="font-medium text-md-on-surface truncate" title={t.requester}>
+                            {t.requester}
+                          </div>
+                          {t.requesterEmail && (
+                            <div
+                              className="text-[11px] text-md-on-surface-variant truncate"
+                              title={t.requesterEmail}
+                            >
+                              {t.requesterEmail}
+                            </div>
+                          )}
+                        </td>
+                      );
+                    case 'createdAt':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap overflow-hidden text-ellipsis"
+                        >
+                          {t.createdAt.slice(0, 10)}
+                        </td>
+                      );
+                    case 'dueBy':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap overflow-hidden text-ellipsis"
+                        >
+                          <span
+                            className={
+                              overdue ? 'text-md-error font-semibold' : 'text-md-on-surface-variant'
+                            }
+                          >
+                            {t.dueBy ? t.dueBy.slice(0, 10) : '—'}
+                          </span>
+                          {overdue && (
+                            <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] font-sans font-semibold rounded bg-md-error-container text-md-on-error-container">
+                              {overdueDays > 0 ? `${overdueDays}d overdue` : 'Overdue'}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    case 'firstResponseHours':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap overflow-hidden text-ellipsis"
+                        >
+                          {t.firstResponseHours !== null ? formatHours(t.firstResponseHours) : '—'}
+                        </td>
+                      );
+                    case 'resolutionHours':
+                      return (
+                        <td
+                          key={col.key}
+                          className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface whitespace-nowrap overflow-hidden text-ellipsis"
+                        >
+                          {t.resolutionHours !== null ? formatHours(t.resolutionHours) : '—'}
+                        </td>
+                      );
+                    case 'sla':
+                      return (
+                        <td
+                          key={col.key}
+                          className={`py-2.5 px-2.5 text-right font-medium whitespace-nowrap overflow-hidden text-ellipsis ${
+                            t.slaBreached ? 'text-md-error' : 'text-md-tertiary'
+                          }`}
+                        >
+                          {t.slaBreached ? 'Breached' : 'Met'}
+                        </td>
+                      );
+                  }
+                };
+
                 return (
-                <tr
-                  key={t.id}
-                  onClick={() => onInspectTicket(t)}
-                  className="hover:bg-md-surface-low cursor-pointer transition-colors"
-                >
-                  <td className="py-2.5 px-2.5 font-mono tabular-nums whitespace-nowrap">
-                    {ticketUrl ? (
-                      <a
-                        href={ticketUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        title={`Open ticket #${t.id} in Freshservice`}
-                        aria-label={`Open Freshservice ticket #${t.id} in new tab`}
-                        className="inline-flex items-center gap-1 text-md-primary hover:underline font-medium"
-                      >
-                        <span>#{t.id}</span>
-                        <ExternalLink className="w-3 h-3 opacity-75 shrink-0" />
-                      </a>
-                    ) : (
-                      <span className="text-md-on-surface-variant">#{t.id}</span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-2.5 max-w-[260px]">
-                    <div className="font-medium text-md-on-surface truncate" title={t.subject}>
-                      {t.subject}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface whitespace-nowrap">{t.agent}</td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.type}</td>
-                  <td
-                    className={`py-2.5 px-2.5 font-medium whitespace-nowrap ${
-                      t.priority === 'Urgent'
-                        ? 'text-md-error'
-                        : t.priority === 'High'
-                          ? 'text-md-warning'
-                          : 'text-md-on-surface-variant'
-                    }`}
+                  <tr
+                    key={t.id}
+                    onClick={() => onInspectTicket(t)}
+                    className="hover:bg-md-surface-low cursor-pointer transition-colors"
                   >
-                    {t.priority}
-                  </td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.status}</td>
-                  <td className="py-2.5 px-2.5 whitespace-nowrap">
-                    <span
-                      className={
-                        (t.state || t.status).toLowerCase().includes('overdue')
-                          ? 'inline-block px-2 py-0.5 text-[11px] font-semibold rounded-full bg-md-error-container text-md-on-error-container'
-                          : 'text-md-on-surface-variant'
-                      }
-                    >
-                      {t.state || t.status}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.group}</td>
-                  <td className="py-2.5 px-2.5 text-md-on-surface-variant whitespace-nowrap">{t.source}</td>
-                  <td className="py-2.5 px-2.5 whitespace-nowrap">
-                    <div className="font-medium text-md-on-surface">{t.requester}</div>
-                    {t.requesterEmail && (
-                      <div className="text-[11px] text-md-on-surface-variant">{t.requesterEmail}</div>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
-                    {t.createdAt.slice(0, 10)}
-                  </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums whitespace-nowrap">
-                    <span className={overdue ? 'text-md-error font-semibold' : 'text-md-on-surface-variant'}>
-                      {t.dueBy ? t.dueBy.slice(0, 10) : '—'}
-                    </span>
-                    {overdue && (
-                      <span className="ml-1.5 inline-block px-1.5 py-0.5 text-[10px] font-sans font-semibold rounded bg-md-error-container text-md-on-error-container">
-                        {overdueDays > 0 ? `${overdueDays}d overdue` : 'Overdue'}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface-variant whitespace-nowrap">
-                    {t.firstResponseHours !== null ? formatHours(t.firstResponseHours) : '—'}
-                  </td>
-                  <td className="py-2.5 px-2.5 text-right font-mono tabular-nums text-md-on-surface whitespace-nowrap">
-                    {t.resolutionHours !== null ? formatHours(t.resolutionHours) : '—'}
-                  </td>
-                  <td
-                    className={`py-2.5 px-2.5 text-right font-medium whitespace-nowrap ${
-                      t.slaBreached ? 'text-md-error' : 'text-md-tertiary'
-                    }`}
-                  >
-                    {t.slaBreached ? 'Breached' : 'Met'}
-                  </td>
-                </tr>
+                    {visibleColumns.map(renderCell)}
+                  </tr>
                 );
               })
             ) : (
               <tr>
-                <td colSpan={COLUMNS.length} className="py-14 text-center text-md-on-surface-variant">
+                <td
+                  colSpan={visibleColumns.length}
+                  className="py-14 text-center text-md-on-surface-variant"
+                >
                   No tickets match the active column filters. Try clearing one or more filters.
                 </td>
               </tr>

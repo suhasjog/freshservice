@@ -130,6 +130,43 @@
         "updatedAt",
         "updatedByUid"
       ]
+    },
+    "UserPreferences": {
+      "title": "User Preferences",
+      "description": "Per-user workspace UI preferences (starting with Ticket Explorer column layout), accessible only by the owning verified user.",
+      "type": "object",
+      "properties": {
+        "explorerColumnOrder": {
+          "type": "array",
+          "description": "Bounded ordered list (max 15) of Ticket Explorer column keys."
+        },
+        "explorerHiddenColumns": {
+          "type": "array",
+          "description": "Bounded list (max 14, keeping at least 1 column visible) of hidden Ticket Explorer column keys."
+        },
+        "explorerColumnWidths": {
+          "type": "object",
+          "description": "Optional pixel widths (integer 72 to 720) keyed by Ticket Explorer column key (max 15 entries)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when preferences were last saved."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user who last saved preferences.",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "explorerColumnOrder",
+        "explorerHiddenColumns",
+        "explorerColumnWidths",
+        "updatedAt",
+        "updatedByUid"
+      ]
     }
   },
   "firestore": {
@@ -140,6 +177,10 @@
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },
       "description": "Singleton workspace configuration stored at document ID 'settings'."
+    },
+    "/userPreferences/{email}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user Ticket Explorer column configuration keyed by normalized lowercase email address."
     }
   }
 }

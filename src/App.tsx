@@ -2636,6 +2636,8 @@ function AuthenticatedWorkspace({
               filters={explorerFilters}
               canSwitchDepartments={canSwitchDepartments}
               accessScopeKey={accessScopeKey}
+              userEmail={isImpersonating ? '' : realAccess.email}
+              canPersistPreferences={!isImpersonating}
               freshserviceDomain={
                 sourceMeta.domain ||
                 serverFreshserviceDomain ||
