@@ -38,6 +38,7 @@ const SETTINGS_DOC_ID = 'settings';
 const VALID_VIEW_IDS: readonly WorkspaceViewId[] = [
   'overview',
   'simple',
+  'queue',
   'executive',
   'workload',
   'forecast',

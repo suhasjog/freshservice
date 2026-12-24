@@ -215,10 +215,11 @@ service cloud.firestore {
         && data.freshserviceDomain is string
         && data.freshserviceDomain.size() <= 120
         && data.hiddenViews is list
-        && data.hiddenViews.size() <= 6
+        && data.hiddenViews.size() <= 7
         && data.hiddenViews.hasOnly([
           'overview',
           'simple',
+          'queue',
           'executive',
           'workload',
           'forecast',

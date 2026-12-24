@@ -114,7 +114,7 @@
         },
         "hiddenViews": {
           "type": "array",
-          "description": "Bounded list (max 6) of workspace view IDs hidden from the sidebar."
+          "description": "Bounded list (max 7) of workspace view IDs hidden from the sidebar."
         },
         "updatedAt": {
           "type": "string",

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  Inbox,
   LayoutDashboard,
   LayoutGrid,
   Loader2,
@@ -81,6 +82,7 @@ import {
   type ExecutiveDrilldownPatch,
 } from './components/views/ExecutiveDashboardView';
 import {OverviewView} from './components/views/OverviewView';
+import {MyQueueView} from './components/views/MyQueueView';
 import {ResolutionForecastView} from './components/views/ResolutionForecastView';
 import {SettingsModal, type SettingsSectionId} from './components/views/SettingsModal';
 import {SimpleDashboardView} from './components/views/SimpleDashboardView';
@@ -100,6 +102,7 @@ type ActiveTab = WorkspaceViewId;
 
 const VALID_TABS: readonly ActiveTab[] = [
   'simple',
+  'queue',
   'overview',
   'executive',
   'workload',
@@ -1317,6 +1320,7 @@ function AuthenticatedWorkspace({
   const navItems: Array<{id: ActiveTab; label: string; icon: typeof LayoutDashboard}> = useMemo(
     () => [
       {id: 'simple', label: simpleDashboardTitle, icon: LayoutGrid},
+      {id: 'queue', label: 'My Queue', icon: Inbox},
       {id: 'overview', label: 'Overview', icon: LayoutDashboard},
       {id: 'executive', label: executiveDashboardTitle, icon: Briefcase},
       {id: 'workload', label: 'Agent Workload', icon: Users},
@@ -2007,19 +2011,21 @@ function AuthenticatedWorkspace({
                 </h1>
                 <p className="text-xs lg:text-sm text-md-on-surface-variant truncate hidden sm:block">
                   Contra Costa County Fire Protection District ·{' '}
-                  {isSimpleTab
-                    ? resolvedSimpleDepartment === 'All'
-                      ? allDepartmentsDisplayLabel
-                      : `${resolvedSimpleDepartment} Operations`
-                    : isHygieneTab
-                      ? resolvedHygieneDepartment === 'All'
+                  {activeTab === 'queue'
+                    ? 'My Tickets & Unassigned Queue'
+                    : isSimpleTab
+                      ? resolvedSimpleDepartment === 'All'
                         ? allDepartmentsDisplayLabel
-                        : `${resolvedHygieneDepartment} Operations`
-                      : isExecutiveTab && resolvedExecutiveDepartment !== 'All'
-                        ? `${resolvedExecutiveDepartment} Operations`
-                        : access.allDepartments
-                          ? 'IT Service Desk Operations'
-                          : allDepartmentsDisplayLabel}
+                        : `${resolvedSimpleDepartment} Operations`
+                      : isHygieneTab
+                        ? resolvedHygieneDepartment === 'All'
+                          ? allDepartmentsDisplayLabel
+                          : `${resolvedHygieneDepartment} Operations`
+                        : isExecutiveTab && resolvedExecutiveDepartment !== 'All'
+                          ? `${resolvedExecutiveDepartment} Operations`
+                          : access.allDepartments
+                            ? 'IT Service Desk Operations'
+                            : allDepartmentsDisplayLabel}
                 </p>
               </div>
             </div>
@@ -2027,6 +2033,7 @@ function AuthenticatedWorkspace({
         </header>
 
         {/* Material 3 Tonal Action / Filter Bar */}
+        {activeTab !== 'queue' && (
         <div className="bg-md-surface-low/65 border-b border-md-outline-variant/60">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
             {isTimeslicedTab ? (
@@ -2321,6 +2328,7 @@ function AuthenticatedWorkspace({
             </div>
           </div>
         </div>
+        )}
 
         {/* Main Content Viewport */}
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6">
@@ -2415,7 +2423,7 @@ function AuthenticatedWorkspace({
           )}
 
           {/* Critical Incoming Volume Threshold Alert Banner */}
-          {isCriticalVolumeExceeded && (
+          {isCriticalVolumeExceeded && activeTab !== 'queue' && (
             <div
               role="alert"
               className="mb-5 px-4 py-3.5 rounded-2xl bg-md-error-container border border-md-error/30 text-md-on-error-container flex flex-wrap items-center justify-between gap-3"
@@ -2463,6 +2471,23 @@ function AuthenticatedWorkspace({
                 )}
               </div>
             </div>
+          )}
+
+          {activeTab === 'queue' && (
+            <MyQueueView
+              tickets={tickets}
+              access={access}
+              availableDepartments={availableDepartments}
+              canSwitchDepartments={canSwitchDepartments}
+              freshserviceDomain={
+                sourceMeta.domain ||
+                serverFreshserviceDomain ||
+                normalizeFreshserviceHost(appSettings.freshserviceDomain) ||
+                DEFAULT_FRESHSERVICE_DOMAIN
+              }
+              canPersistPreferences={!isImpersonating}
+              onInspectTicket={setInspectedTicket}
+            />
           )}
 
           {(activeTab === 'overview' || drilldownOrigin?.tab === 'overview') && (

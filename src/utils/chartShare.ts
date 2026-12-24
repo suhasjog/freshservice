@@ -121,6 +121,7 @@ export function buildChartShareUrl(options: {
 
 const VALID_VIEWS: readonly WorkspaceViewId[] = [
   'simple',
+  'queue',
   'overview',
   'executive',
   'workload',

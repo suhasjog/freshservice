@@ -13,6 +13,7 @@ export interface TicketRecord {
   type: TicketType;
   category: string;
   agent: string;
+  agentEmail?: string | null;
   group: string;
   source: TicketSource;
   requester: string;
@@ -172,6 +173,7 @@ export type AnomalySensitivity = 'sensitive' | 'standard' | 'strict';
 export type WorkspaceViewId =
   | 'overview'
   | 'simple'
+  | 'queue'
   | 'executive'
   | 'workload'
   | 'forecast'

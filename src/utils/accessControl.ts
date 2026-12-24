@@ -8,7 +8,7 @@ export const MAX_DISPLAY_NAME_LENGTH = 80;
 export const MAX_DEPARTMENTS = 50;
 export const MAX_DEPARTMENT_NAME_LENGTH = 80;
 export const MAX_DOMAIN_LENGTH = 120;
-export const MAX_HIDDEN_VIEWS = 6;
+export const MAX_HIDDEN_VIEWS = 7;
 export const MAX_GROUP_MEMBERS = 500;
 
 export const DEFAULT_GOOGLE_GROUPS: ReadonlyArray<{email: string; displayName: string}> = [

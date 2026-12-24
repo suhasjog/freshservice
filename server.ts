@@ -1454,6 +1454,7 @@ async function startServer() {
           type: mapType(t.type),
           category: t.category || t.sub_category || 'General IT',
           agent: t.responder_id ? agentMap.get(t.responder_id) || `Agent #${t.responder_id}` : 'Unassigned',
+          agentEmail: t.responder_id ? personDirectory.get(t.responder_id)?.email || null : null,
           group: resolveRawTicketGroup(t, groupMap),
           source: mapSource(t.source),
           requester: requesterName,

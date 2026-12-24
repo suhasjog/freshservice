@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Inbox,
   LayoutDashboard,
   LayoutGrid,
   Moon,
@@ -91,6 +92,12 @@ const WORKSPACE_VIEW_OPTIONS: Array<{
     label: 'Executive Dashboard - Facilities',
     description: 'Facilities ticket dashboard, weekly trends, and AI summary.',
     icon: LayoutGrid,
+  },
+  {
+    id: 'queue',
+    label: 'My Queue',
+    description: 'Tickets assigned to you plus unassigned queue tickets.',
+    icon: Inbox,
   },
   {
     id: 'overview',
