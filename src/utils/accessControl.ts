@@ -9,6 +9,11 @@ export const MAX_DEPARTMENTS = 50;
 export const MAX_DEPARTMENT_NAME_LENGTH = 80;
 export const MAX_DOMAIN_LENGTH = 120;
 export const MAX_HIDDEN_VIEWS = 6;
+export const MAX_GROUP_MEMBERS = 500;
+
+export const DEFAULT_GOOGLE_GROUPS: ReadonlyArray<{email: string; displayName: string}> = [
+  {email: 'is@cccfpd.org', displayName: 'Information Services (IS)'},
+];
 
 export type UserRole = 'admin' | 'user';
 
@@ -18,12 +23,28 @@ export interface AuthorizedUserRecord {
   role: UserRole;
   allDepartments: boolean;
   departments: string[];
+  sourceGroup?: string | null;
   addedByEmail: string;
   addedByUid: string;
   updatedByUid: string;
   createdAt: string | null;
   updatedAt: string | null;
   isPrimaryOwner?: boolean;
+}
+
+export interface AuthorizedGroupRecord {
+  email: string;
+  displayName: string;
+  role: UserRole;
+  allDepartments: boolean;
+  departments: string[];
+  memberCount: number;
+  lastSyncedAt: string | null;
+  addedByEmail: string;
+  addedByUid: string;
+  updatedByUid: string;
+  createdAt: string | null;
+  updatedAt: string | null;
 }
 
 export interface EffectiveUserAccess {
@@ -217,4 +238,70 @@ export function canAssumeIdentity(
   return {allowed: true};
 }
 
+export interface ParsedGroupMembersResult {
+  emails: string[];
+  skippedInvalid: number;
+  skippedExcluded: number;
+  truncated: boolean;
+}
 
+export function parseGroupMemberEmails(
+  rawText: string,
+  options?: {excludeEmails?: readonly string[]}
+): ParsedGroupMembersResult {
+  const excluded = new Set<string>(
+    (options?.excludeEmails ?? []).map((e) => normalizeEmail(e)).filter(Boolean)
+  );
+  excluded.add(PRIMARY_OWNER_EMAIL);
+
+  const seen = new Set<string>();
+  const emails: string[] = [];
+  let skippedInvalid = 0;
+  let skippedExcluded = 0;
+  let truncated = false;
+
+  // Process line-by-line (and semicolon-delimited pastes) so CSV columns like
+  // "Member Type,Member Role" (USER, MEMBER, OWNER) are not flagged as invalid lines.
+  const lines = rawText
+    .split(/[\r\n;]+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const EMAIL_EXTRACT_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+
+  for (const line of lines) {
+    const matches = line.match(EMAIL_EXTRACT_RE);
+    if (!matches || matches.length === 0) {
+      // Skip obvious CSV header lines silently (e.g. "Group Email [Required],Member Email,...")
+      if (
+        !/^(email|member|group|role|status|name|first name|last name|user|address)/i.test(line)
+      ) {
+        skippedInvalid += 1;
+      }
+      continue;
+    }
+
+    for (const match of matches) {
+      const normalized = normalizeEmail(match);
+      if (!isValidEmailAddress(normalized)) {
+        skippedInvalid += 1;
+        continue;
+      }
+      if (excluded.has(normalized)) {
+        skippedExcluded += 1;
+        continue;
+      }
+      if (seen.has(normalized)) {
+        continue;
+      }
+      if (emails.length >= MAX_GROUP_MEMBERS) {
+        truncated = true;
+        continue;
+      }
+      seen.add(normalized);
+      emails.push(normalized);
+    }
+  }
+
+  return {emails, skippedInvalid, skippedExcluded, truncated};
+}

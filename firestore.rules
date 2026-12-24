@@ -97,7 +97,8 @@ service cloud.firestore {
           'addedByUid',
           'updatedByUid',
           'createdAt',
-          'updatedAt'
+          'updatedAt',
+          'sourceGroup'
         ])
         && isValidEmailString(data.email)
         && data.email == docEmail
@@ -117,6 +118,65 @@ service cloud.firestore {
             && isValidDepartmentName(data.departments[data.departments.size() - 1])
           )
         )
+        && (!('sourceGroup' in data) || (isValidEmailString(data.sourceGroup) && data.sourceGroup != docEmail))
+        && isValidEmailString(data.addedByEmail)
+        && isValidUid(data.addedByUid)
+        && isValidUid(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedGroup(data, groupEmail) {
+      return data.keys().hasAll([
+          'email',
+          'displayName',
+          'role',
+          'allDepartments',
+          'departments',
+          'memberCount',
+          'lastSyncedAt',
+          'addedByEmail',
+          'addedByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email',
+          'displayName',
+          'role',
+          'allDepartments',
+          'departments',
+          'memberCount',
+          'lastSyncedAt',
+          'addedByEmail',
+          'addedByUid',
+          'updatedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidEmailString(data.email)
+        && data.email == groupEmail
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.role is string
+        && data.role in ['admin', 'user']
+        && data.allDepartments is bool
+        && data.departments is list
+        && data.departments.size() <= 50
+        && (
+          (data.allDepartments == true && data.departments.size() == 0)
+          || (
+            data.allDepartments == false
+            && data.departments.size() >= 1
+            && isValidDepartmentName(data.departments[0])
+            && isValidDepartmentName(data.departments[data.departments.size() - 1])
+          )
+        )
+        && data.memberCount is int
+        && data.memberCount >= 0
+        && data.memberCount <= 500
+        && data.lastSyncedAt is timestamp
         && isValidEmailString(data.addedByEmail)
         && isValidUid(data.addedByUid)
         && isValidUid(data.updatedByUid)
@@ -273,6 +333,7 @@ service cloud.firestore {
           'role',
           'allDepartments',
           'departments',
+          'sourceGroup',
           'updatedAt',
           'updatedByUid'
         ])
@@ -290,6 +351,55 @@ service cloud.firestore {
         && isValidEmailId(email)
         && email != 'sujog@cccfpd.org'
         && email != callerEmail()
+        && isAdmin();
+    }
+
+    // ---------- Authorized Google Group Access Rules ----------
+    match /authorizedGroups/{groupEmail} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidEmailId(groupEmail)
+        && groupEmail != 'sujog@cccfpd.org'
+        && isValidAuthorizedGroup(incoming(), groupEmail)
+        && incoming().addedByEmail == callerEmail()
+        && incoming().addedByUid == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastSyncedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidEmailId(groupEmail)
+        && groupEmail != 'sujog@cccfpd.org'
+        && isValidAuthorizedGroup(incoming(), groupEmail)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'role',
+          'allDepartments',
+          'departments',
+          'memberCount',
+          'lastSyncedAt',
+          'updatedAt',
+          'updatedByUid'
+        ])
+        && incoming().email == existing().email
+        && incoming().addedByEmail == existing().addedByEmail
+        && incoming().addedByUid == existing().addedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          incoming().lastSyncedAt == existing().lastSyncedAt
+          || incoming().lastSyncedAt == request.time
+        )
+        && isAdmin();
+
+      allow delete: if isVerifiedUser()
+        && isValidEmailId(groupEmail)
+        && groupEmail != 'sujog@cccfpd.org'
         && isAdmin();
     }
 

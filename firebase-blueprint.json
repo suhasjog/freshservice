@@ -61,6 +61,14 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when the user record was last modified."
+        },
+        "sourceGroup": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional lowercase Google Group email that synced this user into the allowlist.",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$"
         }
       },
       "required": [
@@ -167,12 +175,103 @@
         "updatedAt",
         "updatedByUid"
       ]
+    },
+    "AuthorizedGroup": {
+      "title": "Authorized Google Group",
+      "description": "Admin-managed Google Group access rule whose members can be synced into the authorizedUsers allowlist with shared role and department scoping.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized lowercase Google Group email address (matches document ID).",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Friendly display name for the Google Group.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "description": "Access role inherited by members synced from this group.",
+          "enum": ["admin", "user"]
+        },
+        "allDepartments": {
+          "type": "boolean",
+          "description": "True when members synced from this group may view tickets across all departments."
+        },
+        "departments": {
+          "type": "array",
+          "description": "Bounded list (max 50) of Freshservice department/group names inherited when allDepartments is false."
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Count of members synced from this group (0 to 500)."
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when members were last synced for this group."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase email of the admin who originally added this group rule (immutable).",
+          "minLength": 5,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$"
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who originally added this group rule (immutable).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin who last updated this group rule.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the group rule was added (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the group rule was last modified."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "allDepartments",
+        "departments",
+        "memberCount",
+        "lastSyncedAt",
+        "addedByEmail",
+        "addedByUid",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/authorizedUsers/{email}": {
       "schema": { "$ref": "#/entities/AuthorizedUser" },
       "description": "Allowlist of approved users keyed by normalized lowercase email address."
+    },
+    "/authorizedGroups/{groupEmail}": {
+      "schema": { "$ref": "#/entities/AuthorizedGroup" },
+      "description": "Admin-managed Google Group access rules keyed by normalized lowercase group email address."
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },

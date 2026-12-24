@@ -13,11 +13,14 @@ import {
 } from 'lucide-react';
 import {
   addAuthorizedUser,
+  bulkUpdateUsers,
   removeAuthorizedUser,
+  subscribeAuthorizedGroups,
   subscribeAuthorizedUsers,
   updateAuthorizedUser,
 } from '../../services/accessService';
 import {
+  type AuthorizedGroupRecord,
   type AuthorizedUserRecord,
   canAssumeIdentity,
   type EffectiveUserAccess,
@@ -29,6 +32,7 @@ import {
   PRIMARY_OWNER_EMAIL,
   type UserRole,
 } from '../../utils/accessControl';
+import {GoogleGroupsAccessSection} from './GoogleGroupsAccessSection';
 
 interface UserAccessSectionProps {
   currentUserEmail: string;
@@ -73,6 +77,9 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
   const [users, setUsers] = useState<AuthorizedUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [groups, setGroups] = useState<AuthorizedGroupRecord[]>([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groupsLoadError, setGroupsLoadError] = useState<string | null>(null);
 
   // Add user form state
   const [newEmail, setNewEmail] = useState('');
@@ -97,6 +104,17 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
   const [confirmRemoveEmail, setConfirmRemoveEmail] = useState<string | null>(null);
   const [removingEmail, setRemovingEmail] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const [bulkNotice, setBulkNotice] = useState<string | null>(null);
+
+  // Bulk selection & actions state
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
+  const [bulkPanel, setBulkPanel] = useState<
+    null | 'group' | 'role' | 'add_depts' | 'remove_depts' | 'remove_users'
+  >(null);
+  const [bulkGroupTarget, setBulkGroupTarget] = useState('');
+  const [bulkRoleTarget, setBulkRoleTarget] = useState<UserRole>('user');
+  const [bulkDeptSelection, setBulkDeptSelection] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -109,6 +127,22 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
       (err) => {
         setLoadError(readableError(err));
         setLoading(false);
+      }
+    );
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    setGroupsLoading(true);
+    setGroupsLoadError(null);
+    const unsubscribe = subscribeAuthorizedGroups(
+      (nextGroups) => {
+        setGroups(nextGroups);
+        setGroupsLoading(false);
+      },
+      (err) => {
+        setGroupsLoadError(readableError(err));
+        setGroupsLoading(false);
       }
     );
     return unsubscribe;
@@ -231,12 +265,72 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
         u.email.toLowerCase().includes(q) ||
         u.displayName.toLowerCase().includes(q) ||
         u.departments.some((d) => d.toLowerCase().includes(q)) ||
+        (u.sourceGroup ? u.sourceGroup.toLowerCase().includes(q) : false) ||
         u.role.includes(q)
     );
   }, [users, searchQuery]);
 
   const normalizedCaller = normalizeEmail(currentUserEmail);
   const normalizedRealCaller = normalizeEmail(realUserEmail);
+
+  const validSelectedEmails = useMemo(() => {
+    const existingSet = new Set(users.map((u) => u.email));
+    return selectedEmails.filter((email) => existingSet.has(email));
+  }, [selectedEmails, users]);
+
+  const anySelectedInGroup = useMemo(
+    () =>
+      users.some(
+        (u) => validSelectedEmails.includes(u.email) && Boolean(u.sourceGroup)
+      ),
+    [users, validSelectedEmails]
+  );
+
+  const allVisibleSelected =
+    filteredUsers.length > 0 &&
+    filteredUsers.every((u) => validSelectedEmails.includes(u.email));
+
+  const formatBulkSummary = (
+    verb: string,
+    res: {
+      affected: number;
+      skippedProtected: number;
+      skippedEmptyDepartments: number;
+      skippedUnchanged: number;
+    }
+  ): string => {
+    const extras: string[] = [];
+    if (res.skippedProtected > 0) extras.push(`${res.skippedProtected} protected skipped`);
+    if (res.skippedEmptyDepartments > 0) {
+      extras.push(`${res.skippedEmptyDepartments} skipped (must keep at least 1 department)`);
+    }
+    if (res.skippedUnchanged > 0) extras.push(`${res.skippedUnchanged} unchanged`);
+    return `${verb}: ${res.affected} user(s) updated${extras.length ? ` · ${extras.join(' · ')}` : ''}.`;
+  };
+
+  const runBulkAction = async (
+    label: string,
+    action: Parameters<typeof bulkUpdateUsers>[2],
+    clearSelectionAfter = false
+  ) => {
+    if (isImpersonating || validSelectedEmails.length === 0) return;
+    setListError(null);
+    setBulkNotice(null);
+    setBulkBusy(true);
+    try {
+      const res = await bulkUpdateUsers(validSelectedEmails, users, action);
+      setBulkNotice(formatBulkSummary(label, res));
+      setBulkPanel(null);
+      setBulkDeptSelection([]);
+      if (clearSelectionAfter) {
+        setSelectedEmails([]);
+      }
+    } catch (err) {
+      setListError(readableError(err));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -245,11 +339,27 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
           Users &amp; Department Access
         </h3>
         <p className="text-xs text-md-on-surface-variant leading-relaxed">
-          Only explicitly listed Google Workspace accounts can sign in. Assign each user a role and
-          the departments they are allowed to view, or select View as on any added user to preview
-          their exact workspace.
+          Only explicitly approved Google Workspace accounts and members synced from configured
+          Google Groups can sign in. Assign roles and departments individually, manage users as a
+          group, or select multiple users below for bulk permission updates.
         </p>
       </div>
+
+      {/* Google Groups Section */}
+      <GoogleGroupsAccessSection
+        realUserEmail={realUserEmail}
+        isImpersonating={isImpersonating}
+        groups={groups}
+        loading={groupsLoading}
+        loadError={groupsLoadError}
+        users={users}
+        allDepartmentOptions={allDepartmentOptions}
+        onAddExtraDepartment={(dept) => {
+          if (!allDepartmentOptions.some((d) => d.toLowerCase() === dept.toLowerCase())) {
+            setExtraDepartments((prev) => [...prev, dept]);
+          }
+        }}
+      />
 
       {/* Add User Form */}
       <form
@@ -485,10 +595,31 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
       {/* Approved Users List */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-md-on-surface-variant tabular-nums">
-            <span className="font-semibold text-md-on-surface">Approved users</span>
-            <span aria-hidden="true"> · </span>
-            <span>{users.length + 1} total</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="text-xs text-md-on-surface-variant tabular-nums">
+              <span className="font-semibold text-md-on-surface">Approved users</span>
+              <span aria-hidden="true"> · </span>
+              <span>{users.length + 1} total</span>
+            </div>
+            {!isImpersonating && filteredUsers.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-md-on-surface-variant cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={(e) => {
+                    const visibleIds = filteredUsers.map((u) => u.email);
+                    setSelectedEmails((prev) =>
+                      e.target.checked
+                        ? Array.from(new Set([...prev, ...visibleIds]))
+                        : prev.filter((id) => !visibleIds.includes(id))
+                    );
+                    if (!e.target.checked) setBulkPanel(null);
+                  }}
+                  className="accent-[var(--md-primary)] cursor-pointer"
+                />
+                <span>Select all{searchQuery.trim() ? ' visible' : ''}</span>
+              </label>
+            )}
           </div>
 
           {users.length >= 5 && (
@@ -498,12 +629,293 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter by email or dept…"
+                placeholder="Filter by email, group, dept…"
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-md-surface-lowest border border-md-outline-variant rounded-full text-md-on-surface focus-visible:outline-2 focus-visible:outline-md-primary"
               />
             </div>
           )}
         </div>
+
+        {/* Bulk Actions Toolbar */}
+        {!isImpersonating && validSelectedEmails.length > 0 && (
+          <div className="p-3.5 rounded-2xl border border-md-primary/40 bg-md-surface-lowest space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-semibold text-md-on-surface tabular-nums">
+                  {validSelectedEmails.length} user{validSelectedEmails.length === 1 ? '' : 's'} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedEmails([]);
+                    setBulkPanel(null);
+                    setBulkDeptSelection([]);
+                  }}
+                  className="text-[11px] font-medium text-md-on-surface-variant hover:text-md-on-surface hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {groups.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => {
+                      setBulkPanel((p) => (p === 'group' ? null : 'group'));
+                      if (!bulkGroupTarget && groups[0]) setBulkGroupTarget(groups[0].email);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
+                      bulkPanel === 'group'
+                        ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                        : 'border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+                    }`}
+                  >
+                    Assign group
+                  </button>
+                )}
+                {anySelectedInGroup && (
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => runBulkAction('Detached from group', {kind: 'detach_group'})}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded-full border border-md-outline-variant text-md-on-surface hover:bg-md-surface-container cursor-pointer whitespace-nowrap"
+                  >
+                    Detach group
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkPanel((p) => (p === 'role' ? null : 'role'))}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
+                    bulkPanel === 'role'
+                      ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                      : 'border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+                  }`}
+                >
+                  Set role
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => {
+                    setBulkDeptSelection([]);
+                    setBulkPanel((p) => (p === 'add_depts' ? null : 'add_depts'));
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
+                    bulkPanel === 'add_depts'
+                      ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                      : 'border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+                  }`}
+                >
+                  + Add depts
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => {
+                    setBulkDeptSelection([]);
+                    setBulkPanel((p) => (p === 'remove_depts' ? null : 'remove_depts'));
+                  }}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-full border cursor-pointer whitespace-nowrap ${
+                    bulkPanel === 'remove_depts'
+                      ? 'bg-md-secondary-container text-md-on-secondary-container border-transparent'
+                      : 'border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+                  }`}
+                >
+                  − Remove depts
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    runBulkAction('Granted All Departments', {kind: 'set_all_departments'})
+                  }
+                  className="px-2.5 py-1 text-[11px] font-medium rounded-full border border-md-outline-variant text-md-on-surface hover:bg-md-surface-container cursor-pointer whitespace-nowrap"
+                >
+                  All depts
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => setBulkPanel((p) => (p === 'remove_users' ? null : 'remove_users'))}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-full cursor-pointer whitespace-nowrap ${
+                    bulkPanel === 'remove_users'
+                      ? 'bg-md-error text-md-on-error'
+                      : 'text-md-error hover:bg-md-error-container/55'
+                  }`}
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            {bulkPanel === 'group' && groups.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-md-outline-variant/50">
+                <select
+                  value={bulkGroupTarget}
+                  onChange={(e) => setBulkGroupTarget(e.target.value)}
+                  aria-label="Target Google Group"
+                  className="flex-1 min-w-[200px] px-3 py-1.5 text-xs bg-md-surface-low border border-md-outline-variant rounded-xl text-md-on-surface"
+                >
+                  {groups.map((g) => (
+                    <option key={g.email} value={g.email}>
+                      {g.displayName ? `${g.displayName} (${g.email})` : g.email} —{' '}
+                      {g.role === 'admin' ? 'Admin' : 'Standard User'},{' '}
+                      {g.allDepartments ? 'All depts' : g.departments.join(', ')}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={bulkBusy || !bulkGroupTarget}
+                  onClick={() => {
+                    const target = groups.find((g) => g.email === bulkGroupTarget);
+                    if (target) {
+                      void runBulkAction(`Assigned to ${target.email}`, {
+                        kind: 'assign_group',
+                        group: target,
+                      });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full bg-md-primary text-md-on-primary hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  {bulkBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                  Apply group permissions
+                </button>
+              </div>
+            )}
+
+            {bulkPanel === 'role' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-md-outline-variant/50">
+                <select
+                  value={bulkRoleTarget}
+                  onChange={(e) =>
+                    setBulkRoleTarget(e.target.value === 'admin' ? 'admin' : 'user')
+                  }
+                  aria-label="Bulk role"
+                  className="px-3 py-1.5 text-xs bg-md-surface-low border border-md-outline-variant rounded-xl text-md-on-surface"
+                >
+                  <option value="user">Standard User</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    runBulkAction(`Set role to ${bulkRoleTarget === 'admin' ? 'Admin' : 'Standard User'}`, {
+                      kind: 'set_role',
+                      role: bulkRoleTarget,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full bg-md-primary text-md-on-primary hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  {bulkBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                  Apply role
+                </button>
+              </div>
+            )}
+
+            {(bulkPanel === 'add_depts' || bulkPanel === 'remove_depts') && (
+              <div className="space-y-2.5 pt-2 border-t border-md-outline-variant/50">
+                <div className="text-[11px] text-md-on-surface-variant">
+                  {bulkPanel === 'add_depts'
+                    ? 'Select department(s) to grant to the selected users (All Departments users stay unchanged):'
+                    : 'Select department(s) to remove from the selected users (users must keep at least 1 department):'}
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                  {allDepartmentOptions.map((dept) => {
+                    const checked = bulkDeptSelection.some(
+                      (d) => d.toLowerCase() === dept.toLowerCase()
+                    );
+                    return (
+                      <label
+                        key={dept}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] cursor-pointer transition-colors ${
+                          checked
+                            ? bulkPanel === 'remove_depts'
+                              ? 'bg-md-error-container border-md-error text-md-on-error-container font-medium'
+                              : 'bg-md-primary-container border-md-primary text-md-on-primary-container font-medium'
+                            : 'bg-md-surface-low border-md-outline-variant text-md-on-surface hover:bg-md-surface-container'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            toggleDept(bulkDeptSelection, setBulkDeptSelection, dept)
+                          }
+                          className={
+                            bulkPanel === 'remove_depts'
+                              ? 'accent-[var(--md-error)] cursor-pointer'
+                              : 'accent-[var(--md-primary)] cursor-pointer'
+                          }
+                        />
+                        <span>{dept}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={bulkBusy || bulkDeptSelection.length === 0}
+                    onClick={() =>
+                      runBulkAction(
+                        bulkPanel === 'add_depts'
+                          ? `Added ${bulkDeptSelection.join(', ')}`
+                          : `Removed ${bulkDeptSelection.join(', ')}`,
+                        bulkPanel === 'add_depts'
+                          ? {kind: 'add_departments', departments: bulkDeptSelection}
+                          : {kind: 'remove_departments', departments: bulkDeptSelection}
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full hover:brightness-110 disabled:opacity-45 cursor-pointer whitespace-nowrap ${
+                      bulkPanel === 'remove_depts'
+                        ? 'bg-md-error text-md-on-error'
+                        : 'bg-md-primary text-md-on-primary'
+                    }`}
+                  >
+                    {bulkBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                    {bulkPanel === 'add_depts' ? 'Add selected depts' : 'Remove selected depts'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {bulkPanel === 'remove_users' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-md-outline-variant/50 text-xs">
+                <span className="text-md-on-surface">
+                  Remove {validSelectedEmails.length} selected user(s) from the workspace? (Your own
+                  account is always protected.)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => setBulkPanel(null)}
+                    className="px-3 py-1 text-xs font-medium rounded-full border border-md-outline-variant text-md-on-surface hover:bg-md-surface-container cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      runBulkAction('Removed users', {kind: 'remove_users'}, true)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1 text-xs font-semibold rounded-full bg-md-error text-md-on-error hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                  >
+                    {bulkBusy && <Loader2 className="w-3 h-3 animate-spin" />}
+                    Confirm remove
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {(loadError || listError) && (
           <div
@@ -512,6 +924,16 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
           >
             <AlertTriangle className="w-4 h-4 text-md-error shrink-0 mt-0.5" />
             <span>{loadError || listError}</span>
+          </div>
+        )}
+
+        {bulkNotice && (
+          <div
+            role="status"
+            className="flex items-start gap-2 p-3 rounded-xl bg-md-tertiary-container/45 border border-md-tertiary/35 text-xs text-md-on-tertiary-container"
+          >
+            <Check className="w-4 h-4 text-md-tertiary shrink-0 mt-0.5" />
+            <span>{bulkNotice}</span>
           </div>
         )}
 
@@ -660,12 +1082,32 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                 );
               }
 
+              const isSelected = validSelectedEmails.includes(u.email);
+
               return (
                 <div
                   key={u.email}
-                  className="px-4 py-3.5 flex flex-wrap items-start justify-between gap-3"
+                  className={`px-4 py-3.5 flex flex-wrap items-start justify-between gap-3 transition-colors ${
+                    isSelected ? 'bg-md-primary-container/25' : ''
+                  }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    {!isImpersonating && (
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        aria-label={`Select ${u.email}`}
+                        onChange={() =>
+                          setSelectedEmails((prev) =>
+                            isSelected
+                              ? prev.filter((e) => e !== u.email)
+                              : [...prev, u.email]
+                          )
+                        }
+                        className="accent-[var(--md-primary)] mt-1 cursor-pointer shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="text-xs sm:text-sm font-semibold text-md-on-surface truncate">
                       {u.displayName ? (
                         <>
@@ -705,12 +1147,21 @@ export const UserAccessSection: React.FC<UserAccessSectionProps> = ({
                             : 'No departments assigned'}
                       </span>
                     </p>
-                    {u.addedByEmail && (
+                    {(u.addedByEmail || u.sourceGroup) && (
                       <p className="text-[11px] text-md-on-surface-variant/80 tabular-nums">
-                        Added by {u.addedByEmail}
+                        {u.sourceGroup ? (
+                          <>
+                            <span>
+                              via <span className="font-mono">{u.sourceGroup}</span>
+                            </span>
+                            {u.addedByEmail && <span aria-hidden="true"> · </span>}
+                          </>
+                        ) : null}
+                        {u.addedByEmail ? `Added by ${u.addedByEmail}` : ''}
                         {u.createdAt ? ` · ${formatShortDate(u.createdAt)}` : ''}
                       </p>
                     )}
+                  </div>
                   </div>
 
                   {!isImpersonating && (
