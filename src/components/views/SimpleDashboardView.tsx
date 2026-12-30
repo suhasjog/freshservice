@@ -1,4 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {TrendingUp} from 'lucide-react';
 import type {DataSourceMeta, Granularity, TicketRecord} from '../../types/ticket';
 import {
   computePercentChange,
@@ -15,6 +16,7 @@ import {
 import {isTicketActiveStatus, isTicketClosedStatus} from '../../utils/ticketStatus';
 import {ShareChartPopover} from '../ui/ShareChartPopover';
 import type {ExecutiveDrilldownPatch} from './ExecutiveDashboardView';
+import {KpiTrendModal, type KpiTrendRequest} from './KpiTrendModal';
 import {SimpleExecutiveInsights} from './SimpleExecutiveInsights';
 
 interface SimpleDashboardViewProps {
@@ -212,6 +214,7 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
 }) => {
   const [hoveredWeekIdx, setHoveredWeekIdx] = useState<number | null>(null);
   const [hoveredAgeIdx, setHoveredAgeIdx] = useState<number | null>(null);
+  const [trendRequest, setTrendRequest] = useState<KpiTrendRequest | null>(null);
   const weeklySectionRef = useRef<HTMLElement | null>(null);
   const agingSectionRef = useRef<HTMLElement | null>(null);
   const agentSectionRef = useRef<HTMLElement | null>(null);
@@ -742,22 +745,36 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              comparisonWindow &&
-              onDrillToExplorer({
-                ...groupDrillPatch,
-                dateRange: {
-                  startDate: comparisonWindow.currStart,
-                  endDate: comparisonWindow.currEnd,
-                  field: 'created',
-                  label: `New tickets: ${comparisonWindow.currLongLabel}`,
-                },
+              setTrendRequest({
+                metric: 'intake',
+                title: 'New tickets',
+                onOpenExplorer: (periodKey, gran, bucket) =>
+                  onDrillToExplorer(
+                    bucket
+                      ? {
+                          ...groupDrillPatch,
+                          dateRange: {
+                            startDate: bucket.startDate,
+                            endDate: bucket.endDate,
+                            field: 'created',
+                            label: `New tickets: ${bucket.label}`,
+                          },
+                        }
+                      : {
+                          ...groupDrillPatch,
+                          periodKey: periodKey ?? activeBucket?.key,
+                          periodGranularity: gran ?? granularity,
+                          statusGroup: 'all',
+                        }
+                  ),
               })
             }
-            title="New tickets created during the selected period"
+            title="Click to compare new tickets across periods"
             className="text-left bg-md-surface-lowest border border-md-outline-variant/75 hover:border-md-primary/60 rounded-2xl p-5 transition-colors cursor-pointer group"
           >
-            <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">
-              New tickets
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-md-on-surface-variant">
+              <span>New tickets</span>
+              <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
             <div className="mt-2 text-3xl sm:text-4xl font-display font-bold tracking-tight tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
               {currentKpis.newCount}
@@ -771,16 +788,24 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              onDrillToExplorer({
-                ...groupDrillPatch,
-                statusGroup: 'active',
+              setTrendRequest({
+                metric: 'activeCount',
+                title: 'Open tickets',
+                onOpenExplorer: (periodKey, gran) =>
+                  onDrillToExplorer({
+                    ...groupDrillPatch,
+                    periodKey: periodKey ?? activeBucket?.key,
+                    periodGranularity: gran ?? granularity,
+                    statusGroup: 'active',
+                  }),
               })
             }
-            title={`All currently open ${departmentLabel} tickets regardless of when they were created`}
+            title={`Click to compare open ${departmentLabel} tickets across periods`}
             className="text-left bg-md-surface-lowest border border-md-outline-variant/75 hover:border-md-primary/60 rounded-2xl p-5 transition-colors cursor-pointer group"
           >
-            <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">
-              Open now
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-md-on-surface-variant">
+              <span>Open now</span>
+              <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
             <div className="mt-2 text-3xl sm:text-4xl font-display font-bold tracking-tight tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
               {openNowTickets.length}
@@ -794,22 +819,36 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              comparisonWindow &&
-              onDrillToExplorer({
-                ...groupDrillPatch,
-                dateRange: {
-                  startDate: comparisonWindow.currStart,
-                  endDate: comparisonWindow.currEnd,
-                  field: 'resolved',
-                  label: `Resolved: ${comparisonWindow.currLongLabel}`,
-                },
+              setTrendRequest({
+                metric: 'resolvedCount',
+                title: 'Resolved tickets',
+                onOpenExplorer: (periodKey, gran, bucket) =>
+                  onDrillToExplorer(
+                    bucket
+                      ? {
+                          ...groupDrillPatch,
+                          dateRange: {
+                            startDate: bucket.startDate,
+                            endDate: bucket.endDate,
+                            field: 'resolved',
+                            label: `Resolved: ${bucket.label}`,
+                          },
+                        }
+                      : {
+                          ...groupDrillPatch,
+                          periodKey: periodKey ?? activeBucket?.key,
+                          periodGranularity: gran ?? granularity,
+                          statusGroup: 'closed',
+                        }
+                  ),
               })
             }
-            title={`${departmentLabel} tickets resolved during the selected period`}
+            title={`Click to compare resolved ${departmentLabel} tickets across periods`}
             className="text-left bg-md-surface-lowest border border-md-outline-variant/75 hover:border-md-primary/60 rounded-2xl p-5 transition-colors cursor-pointer group"
           >
-            <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">
-              Resolved tickets
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-md-on-surface-variant">
+              <span>Resolved tickets</span>
+              <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
             <div className="mt-2 text-3xl sm:text-4xl font-display font-bold tracking-tight tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
               {currentKpis.resolvedCount}
@@ -827,22 +866,36 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              comparisonWindow &&
-              onDrillToExplorer({
-                ...groupDrillPatch,
-                dateRange: {
-                  startDate: comparisonWindow.currStart,
-                  endDate: comparisonWindow.currEnd,
-                  field: 'created',
-                  label: `Response time sample: ${comparisonWindow.currLongLabel}`,
-                },
+              setTrendRequest({
+                metric: 'avgFirstResponseHours',
+                title: 'Average time to respond',
+                onOpenExplorer: (periodKey, gran, bucket) =>
+                  onDrillToExplorer(
+                    bucket
+                      ? {
+                          ...groupDrillPatch,
+                          dateRange: {
+                            startDate: bucket.startDate,
+                            endDate: bucket.endDate,
+                            field: 'created',
+                            label: `Response time sample: ${bucket.label}`,
+                          },
+                        }
+                      : {
+                          ...groupDrillPatch,
+                          periodKey: periodKey ?? activeBucket?.key,
+                          periodGranularity: gran ?? granularity,
+                          statusGroup: 'all',
+                        }
+                  ),
               })
             }
-            title="Mean time to first response for tickets created in the selected period"
+            title="Click to compare first-response time across periods"
             className="text-left bg-md-surface-lowest border border-md-outline-variant/75 hover:border-md-primary/60 rounded-2xl p-5 transition-colors cursor-pointer group"
           >
-            <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">
-              Average time to respond
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-md-on-surface-variant">
+              <span>Average time to respond</span>
+              <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-3xl sm:text-4xl font-display font-bold tracking-tight tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
@@ -865,22 +918,36 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
           <button
             type="button"
             onClick={() =>
-              comparisonWindow &&
-              onDrillToExplorer({
-                ...groupDrillPatch,
-                dateRange: {
-                  startDate: comparisonWindow.currStart,
-                  endDate: comparisonWindow.currEnd,
-                  field: 'resolved',
-                  label: `Resolution time sample: ${comparisonWindow.currLongLabel}`,
-                },
+              setTrendRequest({
+                metric: 'avgResolutionDays',
+                title: 'Average time to resolve',
+                onOpenExplorer: (periodKey, gran, bucket) =>
+                  onDrillToExplorer(
+                    bucket
+                      ? {
+                          ...groupDrillPatch,
+                          dateRange: {
+                            startDate: bucket.startDate,
+                            endDate: bucket.endDate,
+                            field: 'resolved',
+                            label: `Resolution time sample: ${bucket.label}`,
+                          },
+                        }
+                      : {
+                          ...groupDrillPatch,
+                          periodKey: periodKey ?? activeBucket?.key,
+                          periodGranularity: gran ?? granularity,
+                          statusGroup: 'closed',
+                        }
+                  ),
               })
             }
-            title="Mean resolution duration for tickets resolved in the selected period"
+            title="Click to compare resolution time across periods"
             className="text-left bg-md-surface-lowest border border-md-outline-variant/75 hover:border-md-primary/60 rounded-2xl p-5 transition-colors cursor-pointer group"
           >
-            <div className="text-xs sm:text-sm font-medium text-md-on-surface-variant">
-              Average time to resolve
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-medium text-md-on-surface-variant">
+              <span>Average time to resolve</span>
+              <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-3xl sm:text-4xl font-display font-bold tracking-tight tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
@@ -899,6 +966,15 @@ export const SimpleDashboardView: React.FC<SimpleDashboardViewProps> = ({
             </div>
           </button>
         </div>
+
+        <KpiTrendModal
+          request={trendRequest}
+          tickets={facilitiesTickets}
+          initialGranularity={granularity}
+          focusedPeriodKey={activeBucket?.key ?? null}
+          scopeLabel={departmentLabel}
+          onClose={() => setTrendRequest(null)}
+        />
 
         {/* Ticket count for selected timeslice */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs sm:text-sm text-md-on-surface-variant">

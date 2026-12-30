@@ -698,13 +698,14 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
       {/* Top-Level Executive KPI Summary */}
       <ExecutiveKpiSummary
         tickets={scopedTickets}
+        trendTickets={groupScopedAllTickets}
         previousTickets={comparisonContext.previousTickets}
         comparisonLabel={comparisonContext.comparisonLabel}
         comparisonSuffix={comparisonContext.comparisonSuffix}
         scopeSummary={activeScopeSummary}
         drillGroup={drillGroup}
         drillPeriodKey={drillPeriodKey}
-        drillGranularity={drillGranularity}
+        drillGranularity={granularity}
         onDrillToExplorer={onDrillToExplorer}
       />
 

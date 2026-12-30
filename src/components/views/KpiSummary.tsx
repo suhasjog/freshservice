@@ -1,12 +1,12 @@
-import React, {useMemo} from 'react';
+import React, {useMemo, useState} from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   Clock,
   Inbox,
   Layers,
   ShieldAlert,
+  TrendingUp,
 } from 'lucide-react';
 import type {Granularity, PeriodBucket, TicketRecord} from '../../types/ticket';
 import {
@@ -21,6 +21,7 @@ import {isTicketActiveStatus, isTicketClosedStatus} from '../../utils/ticketStat
 import {DailySparkline} from '../charts/DailySparkline';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
 import {TrendDriverLine} from '../ui/TrendDriverLine';
+import {KpiTrendModal, type KpiTrendRequest} from './KpiTrendModal';
 
 interface KpiSummaryProps {
   tickets: TicketRecord[];
@@ -34,6 +35,7 @@ interface KpiSummaryProps {
   criticalVolumeThreshold?: number;
   onDrillToExplorer: (filters: {
     periodKey?: string;
+    periodGranularity?: Granularity;
     statusGroup?: 'all' | 'active' | 'closed';
     slaOnly?: 'all' | 'breached';
     agingBucket?: 'all' | 'over_48h' | 'over_7d' | 'breached_open';
@@ -53,6 +55,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
   onDrillToExplorer,
 }) => {
   const isPeriodScoped = scopeMode === 'period' && focusedBucket !== null;
+  const [trendRequest, setTrendRequest] = useState<KpiTrendRequest | null>(null);
 
   const stats = useMemo(() => {
     const scopeTickets = isPeriodScoped && focusedBucket ? focusedBucket.tickets : tickets;
@@ -229,7 +232,18 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         {/* 1. Total Active Tickets */}
         <button
           type="button"
-          onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, statusGroup: 'active'})}
+          onClick={() =>
+            setTrendRequest({
+              metric: 'activeCount',
+              title: isPeriodScoped ? 'Active / Open' : 'Total Active Tickets',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? granularity,
+                  statusGroup: 'active',
+                }),
+            })
+          }
           className={`text-left rounded-2xl p-5 border transition-colors cursor-pointer group ${
             criticalVolumeExceeded
               ? 'bg-md-error-container/50 border-md-error/40 hover:border-md-error'
@@ -280,7 +294,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               )}
             </span>
             <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-              Inspect <ArrowRight className="w-3 h-3" />
+              <TrendingUp className="w-3 h-3" /> Trends
             </span>
           </div>
         </button>
@@ -288,7 +302,18 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         {/* 2. Avg Resolution Time (Hours) */}
         <button
           type="button"
-          onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, statusGroup: 'closed'})}
+          onClick={() =>
+            setTrendRequest({
+              metric: 'avgResolutionHours',
+              title: 'Avg Resolution Time (Hours)',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? granularity,
+                  statusGroup: 'closed',
+                }),
+            })
+          }
           className="text-left bg-md-surface-lowest rounded-2xl p-5 border border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline transition-colors cursor-pointer group"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
@@ -329,7 +354,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               )}
             </span>
             <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-              Inspect <ArrowRight className="w-3 h-3" />
+              <TrendingUp className="w-3 h-3" /> Trends
             </span>
           </div>
         </button>
@@ -337,7 +362,18 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         {/* 3. SLA Compliance Rate */}
         <button
           type="button"
-          onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, slaOnly: 'breached'})}
+          onClick={() =>
+            setTrendRequest({
+              metric: 'slaCompliancePct',
+              title: 'SLA Compliance Rate',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? granularity,
+                  slaOnly: 'breached',
+                }),
+            })
+          }
           className="text-left bg-md-surface-lowest rounded-2xl p-5 border border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline transition-colors cursor-pointer group"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
@@ -392,7 +428,7 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               )}
             </span>
             <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-              Breaches <ArrowRight className="w-3 h-3" />
+              <TrendingUp className="w-3 h-3" /> Trends
             </span>
           </div>
         </button>
@@ -400,7 +436,18 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
         {/* 4. Period Intake & Clearance */}
         <button
           type="button"
-          onClick={() => onDrillToExplorer({periodKey: drillPeriodKey, statusGroup: 'all'})}
+          onClick={() =>
+            setTrendRequest({
+              metric: 'intake',
+              title: isPeriodScoped ? 'Ticket Intake' : 'Filtered Ticket Volume',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? granularity,
+                  statusGroup: 'all',
+                }),
+            })
+          }
           className="text-left bg-md-surface-lowest rounded-2xl p-5 border border-md-outline-variant/70 hover:bg-md-surface-low/40 hover:border-md-outline transition-colors cursor-pointer group"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
@@ -441,11 +488,24 @@ export const KpiSummary: React.FC<KpiSummaryProps> = ({
               )}
             </span>
             <span className="inline-flex items-center gap-1 text-md-primary font-medium opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-              Tracker <ArrowRight className="w-3 h-3" />
+              <TrendingUp className="w-3 h-3" /> Trends
             </span>
           </div>
         </button>
       </div>
+
+      <KpiTrendModal
+        request={trendRequest}
+        tickets={tickets}
+        initialGranularity={granularity}
+        focusedPeriodKey={focusedBucket?.key ?? null}
+        scopeLabel={
+          isPeriodScoped && focusedBucket
+            ? focusedBucket.label
+            : `All ${buckets.length} ${granularity}s`
+        }
+        onClose={() => setTrendRequest(null)}
+      />
     </section>
   );
 };

@@ -1,8 +1,10 @@
-import React, {useMemo} from 'react';
+import React, {useMemo, useState} from 'react';
+import {TrendingUp} from 'lucide-react';
 import type {Granularity, TicketRecord} from '../../types/ticket';
 import {computePercentChange} from '../../utils/analytics';
 import {isTicketClosedStatus} from '../../utils/ticketStatus';
 import {PercentChangeIndicator} from '../ui/PercentChangeIndicator';
+import {KpiTrendModal, type KpiTrendRequest} from './KpiTrendModal';
 
 export interface ExecutiveKpiDrilldownPatch {
   group?: string;
@@ -14,6 +16,8 @@ export interface ExecutiveKpiDrilldownPatch {
 
 interface ExecutiveKpiSummaryProps {
   tickets: TicketRecord[];
+  /** Full department-scoped history across all periods for comparative trend charts */
+  trendTickets?: TicketRecord[];
   previousTickets?: TicketRecord[] | null;
   comparisonLabel?: string;
   comparisonSuffix?: string;
@@ -65,6 +69,7 @@ function summarizeThroughput(list: TicketRecord[]): ThroughputSnapshot {
 
 export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
   tickets,
+  trendTickets,
   previousTickets = null,
   comparisonLabel,
   comparisonSuffix = 'from previous',
@@ -74,6 +79,9 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
   drillGranularity,
   onDrillToExplorer,
 }) => {
+  const [trendRequest, setTrendRequest] = useState<KpiTrendRequest | null>(null);
+  const effectiveGranularity: Granularity = drillGranularity ?? 'month';
+
   const summary = useMemo(() => {
     const current = summarizeThroughput(tickets);
     if (!previousTickets) {
@@ -116,17 +124,23 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
         <button
           type="button"
           onClick={() =>
-            onDrillToExplorer({
-              group: drillGroup,
-              periodKey: drillPeriodKey,
-              periodGranularity: drillGranularity,
-              statusGroup: 'all',
+            setTrendRequest({
+              metric: 'intake',
+              title: 'Organizational Throughput',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  group: drillGroup,
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? drillGranularity,
+                  statusGroup: 'all',
+                }),
             })
           }
           className="text-left lg:pr-8 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-md-on-surface-variant">
-            Organizational Throughput
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
+            <span>Organizational Throughput</span>
+            <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
           <div className="mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
             {current.total}
@@ -150,17 +164,23 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
         <button
           type="button"
           onClick={() =>
-            onDrillToExplorer({
-              group: drillGroup,
-              periodKey: drillPeriodKey,
-              periodGranularity: drillGranularity,
-              statusGroup: 'closed',
+            setTrendRequest({
+              metric: 'clearancePct',
+              title: 'Resolution Clearance Rate',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  group: drillGroup,
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? drillGranularity,
+                  statusGroup: 'closed',
+                }),
             })
           }
           className="text-left lg:px-8 lg:border-l lg:border-md-outline-variant/60 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-md-on-surface-variant">
-            Resolution Clearance Rate
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
+            <span>Resolution Clearance Rate</span>
+            <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
           <div className="mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
             {current.clearancePct.toFixed(1)}%
@@ -184,17 +204,23 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
         <button
           type="button"
           onClick={() =>
-            onDrillToExplorer({
-              group: drillGroup,
-              periodKey: drillPeriodKey,
-              periodGranularity: drillGranularity,
-              slaOnly: 'breached',
+            setTrendRequest({
+              metric: 'slaCompliancePct',
+              title: 'SLA Compliance Efficiency',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  group: drillGroup,
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? drillGranularity,
+                  slaOnly: 'breached',
+                }),
             })
           }
           className="text-left lg:px-8 lg:border-l lg:border-md-outline-variant/60 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-md-on-surface-variant">
-            SLA Compliance Efficiency
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
+            <span>SLA Compliance Efficiency</span>
+            <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
           <div
             className={`mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums group-hover:underline ${
@@ -226,17 +252,23 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
         <button
           type="button"
           onClick={() =>
-            onDrillToExplorer({
-              group: drillGroup,
-              periodKey: drillPeriodKey,
-              periodGranularity: drillGranularity,
-              statusGroup: 'closed',
+            setTrendRequest({
+              metric: 'firstTimeFixPct',
+              title: 'First-Time Resolution',
+              onOpenExplorer: (periodKey, gran) =>
+                onDrillToExplorer({
+                  group: drillGroup,
+                  periodKey: periodKey ?? drillPeriodKey,
+                  periodGranularity: gran ?? drillGranularity,
+                  statusGroup: 'closed',
+                }),
             })
           }
           className="text-left lg:pl-8 lg:border-l lg:border-md-outline-variant/60 group cursor-pointer"
         >
-          <div className="text-xs font-medium text-md-on-surface-variant">
-            First-Time Resolution
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-md-on-surface-variant">
+            <span>First-Time Resolution</span>
+            <TrendingUp className="w-3.5 h-3.5 text-md-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
           </div>
           <div className="mt-2.5 text-3xl sm:text-4xl xl:text-5xl font-display font-bold tracking-tight font-mono tabular-nums text-md-on-surface group-hover:text-md-primary transition-colors">
             {current.resolvedCount > 0 ? `${current.firstTimeFixPct.toFixed(1)}%` : '—'}
@@ -256,6 +288,15 @@ export const ExecutiveKpiSummary: React.FC<ExecutiveKpiSummaryProps> = ({
           )}
         </button>
       </div>
+
+      <KpiTrendModal
+        request={trendRequest}
+        tickets={trendTickets ?? tickets}
+        initialGranularity={effectiveGranularity}
+        focusedPeriodKey={drillPeriodKey ?? null}
+        scopeLabel={scopeSummary}
+        onClose={() => setTrendRequest(null)}
+      />
     </section>
   );
 };
