@@ -36,8 +36,9 @@ import cccfpdShieldEmblem from './assets/images/cccfpd_shield_emblem_17954588627
 import {authorizedFetch} from './firebase';
 import {saveWorkspaceSettings, subscribeWorkspaceSettings} from './services/accessService';
 import {
-  saveUserDepartmentPref,
-  subscribeUserDepartmentPref,
+  sanitizeSelectedDepartments,
+  saveUserDepartmentsPref,
+  subscribeUserDepartmentsPref,
 } from './services/userPreferencesService';
 import {
   type AuthorizedUserRecord,
@@ -98,6 +99,8 @@ import {
   ExcelMultiSelectFilter,
   type MultiSelectOption,
 } from './components/ui/ExcelMultiSelectFilter';
+import {DepartmentMultiSelect} from './components/ui/DepartmentMultiSelect';
+import {WinterBannerScene} from './components/ui/WinterBannerScene';
 import {
   type ExplorerFilterState,
   filterTicketsForExplorer,
@@ -195,28 +198,87 @@ const LEGACY_SETTINGS_STORAGE_KEY = 'freshops_settings_v2';
 const DEFAULT_VIEWS_ROLLOUT_ISO = '2026-12-16T18:54:00.000Z';
 const THEME_STORAGE_KEY = 'freshops_theme_v1';
 const SAVED_DEPT_STORAGE_PREFIX = 'freshops_selected_dept_v1:';
+const SAVED_DEPTS_STORAGE_PREFIX = 'freshops_selected_depts_v2:';
 const CLIENT_TICKET_CACHE_TTL_MS = 5 * 60_000;
 export type ThemeMode = 'dark' | 'light';
 
-function loadSavedDepartment(email: string): string | null {
+function loadSavedDepartments(email: string): string[] | null {
   const key = normalizeEmail(email);
   if (!key) return null;
   try {
-    const val = window.localStorage.getItem(`${SAVED_DEPT_STORAGE_PREFIX}${key}`);
-    return val && val.trim() ? val.trim() : null;
+    const rawMulti = window.localStorage.getItem(`${SAVED_DEPTS_STORAGE_PREFIX}${key}`);
+    if (rawMulti !== null) {
+      const parsed = JSON.parse(rawMulti) as unknown;
+      const sanitized = sanitizeSelectedDepartments(parsed);
+      if (sanitized !== null) return sanitized;
+    }
+    const legacySingle = window.localStorage.getItem(`${SAVED_DEPT_STORAGE_PREFIX}${key}`);
+    if (legacySingle && legacySingle.trim()) {
+      return legacySingle.trim().toLowerCase() === 'all' ? [] : [legacySingle.trim()];
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
-function storeSavedDepartmentLocal(email: string, dept: string): void {
+function storeSavedDepartmentsLocal(email: string, depts: string[]): void {
   const key = normalizeEmail(email);
   if (!key) return;
   try {
-    window.localStorage.setItem(`${SAVED_DEPT_STORAGE_PREFIX}${key}`, dept);
+    window.localStorage.setItem(`${SAVED_DEPTS_STORAGE_PREFIX}${key}`, JSON.stringify(depts));
+    window.localStorage.setItem(
+      `${SAVED_DEPT_STORAGE_PREFIX}${key}`,
+      depts.length === 1 ? depts[0] : 'All'
+    );
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function formatDepartmentsLabel(depts: string[], allLabel: string): string {
+  if (depts.length === 0) return allLabel;
+  if (depts.length === 1) return depts[0];
+  if (depts.length <= 2) return depts.join(', ');
+  return `${depts.length} Departments`;
+}
+
+function formatDepartmentsShort(depts: string[]): string {
+  if (depts.length === 0) return 'All depts';
+  if (depts.length === 1) return depts[0];
+  if (depts.length <= 2) return depts.join(', ');
+  return `${depts.length} depts`;
+}
+
+function departmentsKey(depts: string[]): string {
+  if (depts.length === 0) return '__ALL__';
+  return depts
+    .map((d) => d.trim().toLowerCase())
+    .sort()
+    .join('|');
+}
+
+function clampSelectedDepartments(
+  rawDepts: string[],
+  currentAccess: EffectiveUserAccess
+): string[] {
+  if (!currentAccess.allDepartments && currentAccess.departments.length === 1) {
+    return [currentAccess.departments[0]];
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const d of rawDepts) {
+    const clean = d.trim();
+    if (!clean || clean.toLowerCase() === 'all') continue;
+    if (!isDepartmentAllowed(clean, currentAccess)) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  out.sort((a, b) => a.localeCompare(b));
+  return out;
 }
 
 export const DEFAULT_HIDDEN_VIEWS: WorkspaceViewId[] = [
@@ -495,23 +557,30 @@ function AuthenticatedWorkspace({
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(
     initialShareState.periodKey ?? null
   );
-  const initialSavedDepartment = useMemo(
-    () =>
-      isImpersonating
-        ? null
-        : loadSavedDepartment(realAccess.email),
+  const initialSavedDepartments = useMemo(
+    () => (isImpersonating ? null : loadSavedDepartments(realAccess.email)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
-  const [savedDepartment, setSavedDepartment] = useState<string>(() =>
-    getInitialDepartmentSelection(
-      access,
-      initialSavedDepartment ?? (access.allDepartments ? 'Facilities' : 'All'),
-      initialShareState.dept
-    )
-  );
-  const savedDepartmentRef = useRef<string>(savedDepartment);
-  savedDepartmentRef.current = savedDepartment;
+  const [savedDepartments, setSavedDepartments] = useState<string[]>(() => {
+    if (initialShareState.dept) {
+      const fromUrl = getInitialDepartmentSelection(
+        access,
+        'All',
+        initialShareState.dept
+      );
+      return fromUrl === 'All' ? [] : [fromUrl];
+    }
+    if (initialSavedDepartments !== null) {
+      return clampSelectedDepartments(initialSavedDepartments, access);
+    }
+    if (!access.allDepartments && access.departments.length === 1) {
+      return [access.departments[0]];
+    }
+    return [];
+  });
+  const savedDepartmentsRef = useRef<string[]>(savedDepartments);
+  savedDepartmentsRef.current = savedDepartments;
   const userChoseDepartmentRef = useRef<boolean>(Boolean(initialShareState.dept));
   const deptSaveTimerRef = useRef<number | null>(null);
 
@@ -752,26 +821,16 @@ function AuthenticatedWorkspace({
     domain: string | null;
   } | null>(null);
 
-  // Sync live Freshservice tickets for the selected department with 5-minute client caching
+  // Sync live Freshservice tickets for the selected departments with 5-minute client caching
   const syncFreshserviceLive = useCallback(
     async (
       isInitial: boolean,
-      options?: {department?: string; forceRefresh?: boolean}
+      options?: {departments?: string[]; forceRefresh?: boolean}
     ) => {
       const reqSeq = ++syncSeqRef.current;
       const currentAccess = accessRef.current;
-      const rawTargetDept = options?.department ?? savedDepartmentRef.current;
-      const effectiveDept = currentAccess.allDepartments
-        ? rawTargetDept && rawTargetDept.trim()
-          ? rawTargetDept.trim()
-          : 'All'
-        : currentAccess.departments.length === 1
-          ? currentAccess.departments[0]
-          : rawTargetDept &&
-              rawTargetDept !== 'All' &&
-              isDepartmentAllowed(rawTargetDept, currentAccess)
-            ? rawTargetDept.trim()
-            : 'All';
+      const rawTargetDepts = options?.departments ?? savedDepartmentsRef.current;
+      const effectiveDepts = clampSelectedDepartments(rawTargetDepts, currentAccess);
 
       const scopeKey = currentAccess.allDepartments
         ? '__ALL__'
@@ -779,10 +838,10 @@ function AuthenticatedWorkspace({
             .map((d) => d.trim().toLowerCase())
             .sort()
             .join('|');
-      const cacheKey = `${scopeKey}:${effectiveDept.toLowerCase()}`;
+      const cacheKey = `${scopeKey}:${departmentsKey(effectiveDepts)}`;
       const forceRefresh = Boolean(options?.forceRefresh);
 
-      // Instant client cache hit when switching back to a recently loaded department
+      // Instant client cache hit when switching back to a recently loaded department selection
       if (!forceRefresh) {
         const cached = ticketCacheRef.current.get(cacheKey);
         if (cached && Date.now() - cached.fetchedAtMs < CLIENT_TICKET_CACHE_TTL_MS) {
@@ -792,9 +851,9 @@ function AuthenticatedWorkspace({
           }
           setSourceMeta({
             kind: 'freshservice_api',
-            label: `Live Sync (${cached.domain || 'Freshservice'} · ${
-              effectiveDept === 'All' ? 'All depts' : effectiveDept
-            } · cached)`,
+            label: `Live Sync (${cached.domain || 'Freshservice'} · ${formatDepartmentsShort(
+              effectiveDepts
+            )} · cached)`,
             syncedAt: cached.syncedAt,
             ticketCount: cached.tickets.length,
             domain: cached.domain,
@@ -862,8 +921,10 @@ function AuthenticatedWorkspace({
         }
 
         const params = new URLSearchParams();
-        if (effectiveDept && effectiveDept !== 'All') {
-          params.set('department', effectiveDept);
+        if (effectiveDepts.length === 1) {
+          params.set('department', effectiveDepts[0]);
+        } else if (effectiveDepts.length > 1) {
+          params.set('departments', effectiveDepts.join(','));
         }
         if (forceRefresh) {
           params.set('refresh', '1');
@@ -883,6 +944,7 @@ function AuthenticatedWorkspace({
           syncedAt?: string;
           cached?: boolean;
           selectedDepartment?: string;
+          selectedDepartments?: string[];
           tickets?: TicketRecord[];
           departments?: string[];
         };
@@ -898,10 +960,9 @@ function AuthenticatedWorkspace({
           : [];
         const resolvedDomain = data.domain || status.domain || undefined;
         const resolvedSyncedAt = data.syncedAt || new Date().toISOString();
-        const resolvedDeptLabel =
-          (data.selectedDepartment && data.selectedDepartment !== 'All'
-            ? data.selectedDepartment
-            : effectiveDept) || 'All';
+        const serverSelectedDepts = Array.isArray(data.selectedDepartments)
+          ? data.selectedDepartments
+          : effectiveDepts;
 
         ticketCacheRef.current.set(cacheKey, {
           fetchedAtMs: Date.now(),
@@ -918,9 +979,9 @@ function AuthenticatedWorkspace({
         }
         setSourceMeta({
           kind: 'freshservice_api',
-          label: `Live Sync (${resolvedDomain || 'Freshservice'} · ${
-            resolvedDeptLabel === 'All' ? 'All depts' : resolvedDeptLabel
-          }${data.cached ? ' · cached' : ''})`,
+          label: `Live Sync (${resolvedDomain || 'Freshservice'} · ${formatDepartmentsShort(
+            serverSelectedDepts
+          )}${data.cached ? ' · cached' : ''})`,
           syncedAt: resolvedSyncedAt,
           ticketCount: incoming.length,
           domain: resolvedDomain,
@@ -940,23 +1001,23 @@ function AuthenticatedWorkspace({
   );
 
   useEffect(() => {
-    void syncFreshserviceLive(true, {department: savedDepartmentRef.current});
+    void syncFreshserviceLive(true, {departments: savedDepartmentsRef.current});
   }, [syncFreshserviceLive]);
 
-  // Subscribe to cross-device saved department preference in Firestore (disabled while impersonating)
+  // Subscribe to cross-device saved department preferences in Firestore (disabled while impersonating)
   useEffect(() => {
     if (isImpersonating || !realAccess.email) return;
-    const unsubscribe = subscribeUserDepartmentPref(
+    const unsubscribe = subscribeUserDepartmentsPref(
       realAccess.email,
-      (remoteDept) => {
-        if (!remoteDept || userChoseDepartmentRef.current) return;
-        const allowed = getInitialDepartmentSelection(accessRef.current, remoteDept, remoteDept);
-        if (allowed && allowed !== savedDepartmentRef.current) {
-          savedDepartmentRef.current = allowed;
-          storeSavedDepartmentLocal(realAccess.email, allowed);
-          setSavedDepartment(allowed);
+      (remoteDepts) => {
+        if (remoteDepts === null || userChoseDepartmentRef.current) return;
+        const clamped = clampSelectedDepartments(remoteDepts, accessRef.current);
+        if (departmentsKey(clamped) !== departmentsKey(savedDepartmentsRef.current)) {
+          savedDepartmentsRef.current = clamped;
+          storeSavedDepartmentsLocal(realAccess.email, clamped);
+          setSavedDepartments(clamped);
           if (sourceKindRef.current === 'freshservice_api') {
-            void syncFreshserviceLive(false, {department: allowed});
+            void syncFreshserviceLive(false, {departments: clamped});
           }
         }
       },
@@ -972,46 +1033,51 @@ function AuthenticatedWorkspace({
     };
   }, [isImpersonating, realAccess.email, syncFreshserviceLive]);
 
-  const handleSelectAndSaveDepartment = useCallback(
-    (nextDept: string) => {
+  const handleSelectAndSaveDepartments = useCallback(
+    (nextDepts: string[]) => {
       const currentAccess = accessRef.current;
-      const sanitized =
-        !currentAccess.allDepartments && currentAccess.departments.length === 1
-          ? currentAccess.departments[0]
-          : nextDept && nextDept !== 'All' && isDepartmentAllowed(nextDept, currentAccess)
-            ? nextDept.trim()
-            : 'All';
+      const sanitized = clampSelectedDepartments(nextDepts, currentAccess);
+      const allowedNormSet = new Set(sanitized.map((d) => d.toLowerCase()));
 
       userChoseDepartmentRef.current = true;
-      savedDepartmentRef.current = sanitized;
-      setSavedDepartment(sanitized);
+      savedDepartmentsRef.current = sanitized;
+      setSavedDepartments(sanitized);
       setAgentFilters(null);
       setExplorerFilters((prev) => (prev.group === 'All' ? prev : {...prev, group: 'All'}));
       setSelectedPeriodKey(null);
       setInspectedTicket((prev) => {
         if (!prev) return null;
-        if (sanitized === 'All') return prev;
-        return (prev.group || '').trim().toLowerCase() === sanitized.toLowerCase() ? prev : null;
+        if (sanitized.length === 0) return prev;
+        return allowedNormSet.has((prev.group || '').trim().toLowerCase()) ? prev : null;
       });
 
       if (!isImpersonating && realAccess.email) {
-        storeSavedDepartmentLocal(realAccess.email, sanitized);
+        storeSavedDepartmentsLocal(realAccess.email, sanitized);
         if (deptSaveTimerRef.current !== null) {
           window.clearTimeout(deptSaveTimerRef.current);
         }
         deptSaveTimerRef.current = window.setTimeout(() => {
           deptSaveTimerRef.current = null;
-          void saveUserDepartmentPref(realAccess.email, sanitized).catch(() => {
+          void saveUserDepartmentsPref(realAccess.email, sanitized).catch(() => {
             // Structured error already logged via handleFirestoreError
           });
         }, 400);
       }
 
       if (sourceKindRef.current === 'freshservice_api') {
-        void syncFreshserviceLive(false, {department: sanitized});
+        void syncFreshserviceLive(false, {departments: sanitized});
       }
     },
     [isImpersonating, realAccess.email, syncFreshserviceLive]
+  );
+
+  const handleSelectAndSaveDepartment = useCallback(
+    (nextDept: string) => {
+      handleSelectAndSaveDepartments(
+        !nextDept || nextDept === 'All' ? [] : [nextDept]
+      );
+    },
+    [handleSelectAndSaveDepartments]
   );
 
   const accessScopeKey = access.allDepartments
@@ -1042,14 +1108,13 @@ function AuthenticatedWorkspace({
         if (!currentAccess.allDepartments) {
           setServerDepartments((prev) => prev.filter((d) => isDepartmentAllowed(d, currentAccess)));
         }
-        const clampedDept = getInitialDepartmentSelection(
-          currentAccess,
-          savedDepartmentRef.current,
-          savedDepartmentRef.current
+        const clampedDepts = clampSelectedDepartments(
+          savedDepartmentsRef.current,
+          currentAccess
         );
-        savedDepartmentRef.current = clampedDept;
-        setSavedDepartment(clampedDept);
-        void syncFreshserviceLive(false, {department: clampedDept});
+        savedDepartmentsRef.current = clampedDepts;
+        setSavedDepartments(clampedDepts);
+        void syncFreshserviceLive(false, {departments: clampedDepts});
       } else if (sourceKindRef.current === 'sample') {
         const scopedSample = sampleTickets.filter((t) =>
           isDepartmentAllowed(t.group, currentAccess)
@@ -1115,16 +1180,14 @@ function AuthenticatedWorkspace({
     setSelectedPeriodKey(null);
   };
 
-  // Keep saved department and explorer drilldown group clamped to the user's assigned departments
+  // Keep saved departments and explorer drilldown group clamped to the user's assigned departments
   useEffect(() => {
     if (access.allDepartments || departmentOptions.length === 0) return;
 
-    const nextDept = resolveAllowedDepartment(savedDepartment, departmentOptions, access, {
-      allowPartial: true,
-    });
-    if (nextDept !== savedDepartment) {
-      savedDepartmentRef.current = nextDept;
-      setSavedDepartment(nextDept);
+    const clamped = clampSelectedDepartments(savedDepartments, access);
+    if (departmentsKey(clamped) !== departmentsKey(savedDepartments)) {
+      savedDepartmentsRef.current = clamped;
+      setSavedDepartments(clamped);
     }
 
     const nextExplorerGroup = clampSingleDepartmentFilter(
@@ -1137,24 +1200,25 @@ function AuthenticatedWorkspace({
         prev.group === nextExplorerGroup ? prev : {...prev, group: nextExplorerGroup}
       );
     }
-  }, [access, departmentOptions, savedDepartment, explorerFilters.group]);
+  }, [access, departmentOptions, savedDepartments, explorerFilters.group]);
 
-  const resolvedDepartment = useMemo(
-    () =>
-      resolveAllowedDepartment(savedDepartment, departmentOptions, access, {
-        allowPartial: true,
-      }),
-    [savedDepartment, departmentOptions, access]
+  const resolvedDepartments = useMemo(
+    () => clampSelectedDepartments(savedDepartments, access),
+    [savedDepartments, access]
+  );
+  const resolvedDepartment =
+    resolvedDepartments.length === 1 ? resolvedDepartments[0] : 'All';
+
+  const resolvedDepartmentLabel = formatDepartmentsLabel(
+    resolvedDepartments,
+    allDepartmentsDisplayLabel
   );
 
-  const resolvedDepartmentLabel =
-    resolvedDepartment === 'All' ? allDepartmentsDisplayLabel : resolvedDepartment;
-
   const departmentTickets = useMemo(() => {
-    if (resolvedDepartment === 'All') return tickets;
-    const needle = resolvedDepartment.trim().toLowerCase();
-    return tickets.filter((t) => (t.group || '').trim().toLowerCase() === needle);
-  }, [tickets, resolvedDepartment]);
+    if (resolvedDepartments.length === 0) return tickets;
+    const allowedSet = new Set(resolvedDepartments.map((d) => d.trim().toLowerCase()));
+    return tickets.filter((t) => allowedSet.has((t.group || '').trim().toLowerCase()));
+  }, [tickets, resolvedDepartments]);
 
   type GlobalFacetKey = 'agent' | 'priority' | 'status' | 'category' | 'type';
 
@@ -1248,8 +1312,10 @@ function AuthenticatedWorkspace({
       return `${name}: ${values.length} selected`;
     };
     const deptPart =
-      canSwitchDepartments && resolvedDepartment !== 'All'
-        ? `Department: ${resolvedDepartment}`
+      canSwitchDepartments && resolvedDepartments.length > 0
+        ? resolvedDepartments.length === 1
+          ? `Department: ${resolvedDepartments[0]}`
+          : `Departments: ${resolvedDepartments.length <= 2 ? resolvedDepartments.join(', ') : `${resolvedDepartments.length} selected`}`
         : null;
     const parts = [
       deptPart,
@@ -1263,7 +1329,7 @@ function AuthenticatedWorkspace({
     return access.allDepartments ? 'All Tickets' : allDepartmentsDisplayLabel;
   }, [
     canSwitchDepartments,
-    resolvedDepartment,
+    resolvedDepartments,
     agentFilters,
     priorityFilters,
     statusFilters,
@@ -1303,7 +1369,7 @@ function AuthenticatedWorkspace({
   const effectiveScopeLabel =
     isExecutiveTab || isSimpleTab || isHygieneTab ? resolvedDepartmentLabel : activeScopeLabel;
   const effectiveHasFilters =
-    (canSwitchDepartments && resolvedDepartment !== 'All') ||
+    (canSwitchDepartments && resolvedDepartments.length > 0) ||
     (!isExecutiveTab && !isTimeslicedTab && hasGlobalFilters);
 
   const activeTimeslice = useMemo(() => {
@@ -1484,15 +1550,12 @@ function AuthenticatedWorkspace({
     setSelectedPeriodKey(null);
   };
 
-  const simpleDashboardTitle =
-    resolvedSimpleDepartment === 'All'
-      ? `Executive Dashboard - ${allDepartmentsDisplayLabel}`
-      : `Executive Dashboard - ${resolvedSimpleDepartment}`;
+  const simpleDashboardTitle = `Executive Dashboard - ${resolvedDepartmentLabel}`;
 
   const executiveDashboardTitle =
-    resolvedExecutiveDepartment === 'All'
+    resolvedDepartments.length === 0
       ? 'Executive Dashboard'
-      : `Executive Dashboard - ${resolvedExecutiveDepartment}`;
+      : `Executive Dashboard - ${resolvedDepartmentLabel}`;
 
   const navItems: Array<{id: ActiveTab; label: string; icon: typeof LayoutDashboard}> = useMemo(
     () => [
@@ -1810,13 +1873,14 @@ function AuthenticatedWorkspace({
         }`}
       >
         {/* Drawer Brand Header */}
-        <div className="px-4 h-16 flex items-center justify-between gap-2 border-b border-md-outline-variant/50 shrink-0">
+        <div className="relative overflow-hidden px-4 h-16 flex items-center justify-between gap-2 shrink-0">
+          <WinterBannerScene variant="sidebar" />
           <button
             type="button"
             onClick={() => handleSelectTab(rootTab)}
-            className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+            className="relative z-10 flex items-center gap-3 min-w-0 text-left cursor-pointer group"
           >
-            <div className="w-9 h-9 rounded-xl overflow-hidden border border-md-outline-variant bg-md-primary-container shrink-0 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl overflow-hidden border border-md-outline-variant bg-md-primary-container shrink-0 flex items-center justify-center shadow-sm">
               <img
                 src={cccfpdShieldEmblem}
                 alt="Contra Costa County Fire Protection District Shield Emblem"
@@ -1843,7 +1907,7 @@ function AuthenticatedWorkspace({
             onClick={() => setIsDesktopNavCollapsed(true)}
             aria-label="Collapse navigation sidebar"
             title="Collapse sidebar"
-            className="hidden lg:inline-flex p-1.5 rounded-full text-md-on-surface-variant hover:bg-md-surface-container cursor-pointer shrink-0"
+            className="relative z-10 hidden lg:inline-flex p-1.5 rounded-full text-md-on-surface-variant bg-md-surface-lowest/70 backdrop-blur-xs border border-md-outline-variant/40 hover:bg-md-surface-container cursor-pointer shrink-0 transition-colors"
           >
             <PanelLeftClose className="w-4 h-4" />
           </button>
@@ -1852,7 +1916,7 @@ function AuthenticatedWorkspace({
             type="button"
             onClick={() => setIsMobileNavOpen(false)}
             aria-label="Close navigation menu"
-            className="lg:hidden p-1.5 rounded-full text-md-on-surface-variant hover:bg-md-surface-container cursor-pointer shrink-0"
+            className="relative z-10 lg:hidden p-1.5 rounded-full text-md-on-surface-variant bg-md-surface-lowest/70 backdrop-blur-xs border border-md-outline-variant/40 hover:bg-md-surface-container cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -2021,7 +2085,7 @@ function AuthenticatedWorkspace({
               disabled={isRefreshingLive || isInitialSyncing}
               onClick={() => {
                 void syncFreshserviceLive(false, {
-                  department: savedDepartmentRef.current,
+                  departments: savedDepartmentsRef.current,
                   forceRefresh: true,
                 });
                 setIsMobileNavOpen(false);
@@ -2152,54 +2216,59 @@ function AuthenticatedWorkspace({
               </div>
             </div>
           )}
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setIsMobileNavOpen(true)}
-                aria-label="Open navigation menu"
-                className="lg:hidden p-2 -ml-1 rounded-full text-md-on-surface hover:bg-md-surface-container cursor-pointer"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              {isDesktopNavCollapsed && (
+          <div className="relative overflow-hidden">
+            {/* Animated festive winter scene background */}
+            <WinterBannerScene />
+
+            <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={() => setIsDesktopNavCollapsed(false)}
-                  aria-label="Expand navigation sidebar"
-                  title="Expand sidebar"
-                  className="hidden lg:inline-flex p-2 -ml-1 rounded-full text-md-on-surface hover:bg-md-surface-container cursor-pointer"
+                  onClick={() => setIsMobileNavOpen(true)}
+                  aria-label="Open navigation menu"
+                  className="lg:hidden p-2 -ml-1 rounded-full text-md-on-surface hover:bg-md-surface-container/80 cursor-pointer"
                 >
-                  <PanelLeftOpen className="w-5 h-5" />
+                  <Menu className="w-5 h-5" />
                 </button>
-              )}
-              <div className="min-w-0">
-                <h1 className="text-base sm:text-lg lg:text-xl font-display font-bold tracking-tight text-md-on-surface truncate">
-                  {currentViewLabel}
-                </h1>
-                <p className="text-xs lg:text-sm text-md-on-surface-variant truncate hidden sm:block">
-                  Contra Costa County Fire Protection District ·{' '}
-                  {activeTab === 'queue'
-                    ? `${resolvedDepartmentLabel} · My Tickets & Unassigned Queue`
-                    : resolvedDepartment === 'All'
-                      ? access.allDepartments
-                        ? 'IT Service Desk Operations'
-                        : allDepartmentsDisplayLabel
-                      : `${resolvedDepartment} Operations`}
-                </p>
+                {isDesktopNavCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setIsDesktopNavCollapsed(false)}
+                    aria-label="Expand navigation sidebar"
+                    title="Expand sidebar"
+                    className="hidden lg:inline-flex p-2 -ml-1 rounded-full text-md-on-surface hover:bg-md-surface-container/80 cursor-pointer"
+                  >
+                    <PanelLeftOpen className="w-5 h-5" />
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <h1 className="text-base sm:text-lg lg:text-xl font-display font-bold tracking-tight text-md-on-surface truncate">
+                    {currentViewLabel}
+                  </h1>
+                  <p className="text-xs lg:text-sm text-md-on-surface-variant truncate hidden sm:block">
+                    Contra Costa County Fire Protection District ·{' '}
+                    {activeTab === 'queue'
+                      ? `${resolvedDepartmentLabel} · My Tickets & Unassigned Queue`
+                      : resolvedDepartments.length === 0
+                        ? access.allDepartments
+                          ? 'IT Service Desk Operations'
+                          : allDepartmentsDisplayLabel
+                        : `${resolvedDepartmentLabel} Operations`}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => void handleRemixXkcd()}
-              aria-label="Show a random xkcd cartoon"
-              title="Show a random xkcd cartoon"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full border border-md-outline-variant bg-md-surface-lowest text-md-on-surface hover:bg-md-surface-container transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Shuffle className="w-3.5 h-3.5 text-md-primary" />
-              <span>Remix</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => void handleRemixXkcd()}
+                aria-label="Show a random xkcd cartoon"
+                title="Show a random xkcd cartoon"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full border border-md-outline-variant/80 bg-md-surface-lowest/90 backdrop-blur-xs text-md-on-surface hover:bg-md-surface-container transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+              >
+                <Shuffle className="w-3.5 h-3.5 text-md-primary" />
+                <span>Remix</span>
+              </button>
+            </div>
           </div>
         </header>
 
@@ -2294,39 +2363,16 @@ function AuthenticatedWorkspace({
                   </div>
                 )}
 
-                {canSwitchDepartments ? (
-                  <label className="inline-flex items-center gap-1.5 text-xs text-md-on-surface-variant ml-1">
-                    <span className="font-medium hidden sm:inline">Department</span>
-                    <select
-                      aria-label="Filter dashboard by department"
-                      value={isHygieneTab ? resolvedHygieneDepartment : resolvedSimpleDepartment}
-                      onChange={(e) => {
-                        handleSelectAndSaveDepartment(e.target.value);
-                      }}
-                      className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1 text-md-on-surface"
-                    >
-                      <option value="All">{allDepartmentsDisplayLabel}</option>
-                      {departmentOptions.map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <div
-                    className="inline-flex items-center gap-1.5 text-xs text-md-on-surface-variant ml-1"
-                    title="Scoped to your assigned department"
-                  >
-                    <span className="font-medium hidden sm:inline">Department</span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-md-surface-container/75 border border-md-outline-variant/80 rounded-full px-3 py-1 text-md-on-surface-variant whitespace-nowrap">
-                      <Lock className="w-3 h-3 shrink-0" />
-                      <span className="max-w-[180px] truncate">
-                        {singleAssignedDepartment ?? allDepartmentsDisplayLabel}
-                      </span>
-                    </span>
-                  </div>
-                )}
+                <div className="ml-1">
+                  <DepartmentMultiSelect
+                    departments={departmentOptions}
+                    selectedDepartments={resolvedDepartments}
+                    allLabel={allDepartmentsDisplayLabel}
+                    disabled={!canSwitchDepartments}
+                    lockedLabel={singleAssignedDepartment ?? allDepartmentsDisplayLabel}
+                    onApply={handleSelectAndSaveDepartments}
+                  />
+                </div>
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2 text-xs text-md-on-surface-variant">
@@ -2365,36 +2411,14 @@ function AuthenticatedWorkspace({
             <div className="flex flex-wrap items-center gap-2">
               {!isExecutiveTab && !isTimeslicedTab && (
                 <>
-                  {canSwitchDepartments ? (
-                    <label className="inline-flex items-center gap-1.5 text-xs text-md-on-surface-variant">
-                      <span className="font-medium hidden sm:inline">Department</span>
-                      <select
-                        aria-label="Filter dashboard by department"
-                        value={resolvedDepartment}
-                        onChange={(e) => {
-                          handleSelectAndSaveDepartment(e.target.value);
-                        }}
-                        className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface cursor-pointer"
-                      >
-                        <option value="All">{allDepartmentsDisplayLabel}</option>
-                        {departmentOptions.map((dept) => (
-                          <option key={dept} value={dept}>
-                            {dept}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <span
-                      className="inline-flex items-center gap-1.5 text-xs font-medium bg-md-surface-container/75 border border-md-outline-variant/80 rounded-full px-3 py-1.5 text-md-on-surface-variant whitespace-nowrap"
-                      title="Scoped to your assigned department"
-                    >
-                      <Lock className="w-3 h-3 shrink-0" />
-                      <span className="max-w-[180px] truncate">
-                        {singleAssignedDepartment ?? allDepartmentsDisplayLabel}
-                      </span>
-                    </span>
-                  )}
+                  <DepartmentMultiSelect
+                    departments={departmentOptions}
+                    selectedDepartments={resolvedDepartments}
+                    allLabel={allDepartmentsDisplayLabel}
+                    disabled={!canSwitchDepartments}
+                    lockedLabel={singleAssignedDepartment ?? allDepartmentsDisplayLabel}
+                    onApply={handleSelectAndSaveDepartments}
+                  />
 
                   <ExcelMultiSelectFilter
                     label="Agent"
@@ -2522,7 +2546,7 @@ function AuthenticatedWorkspace({
                 disabled={isRefreshingLive || isInitialSyncing}
                 onClick={() =>
                   void syncFreshserviceLive(false, {
-                    department: savedDepartmentRef.current,
+                    departments: savedDepartmentsRef.current,
                     forceRefresh: true,
                   })
                 }
@@ -2594,7 +2618,7 @@ function AuthenticatedWorkspace({
                     disabled={isRefreshingLive}
                     onClick={() =>
                       void syncFreshserviceLive(false, {
-                        department: savedDepartmentRef.current,
+                        departments: savedDepartmentsRef.current,
                         forceRefresh: true,
                       })
                     }
@@ -2665,8 +2689,8 @@ function AuthenticatedWorkspace({
               access={access}
               availableDepartments={departmentOptions}
               canSwitchDepartments={canSwitchDepartments}
-              selectedDepartment={resolvedDepartment}
-              onChangeDepartment={handleSelectAndSaveDepartment}
+              selectedDepartments={resolvedDepartments}
+              onChangeDepartments={handleSelectAndSaveDepartments}
               freshserviceDomain={
                 sourceMeta.domain ||
                 serverFreshserviceDomain ||
@@ -2753,6 +2777,18 @@ function AuthenticatedWorkspace({
                 onChangeDepartment={handleSelectAndSaveDepartment}
                 canViewAllDepartments={access.allDepartments}
                 allowedDepartments={departmentOptions}
+                departmentSelector={
+                  <DepartmentMultiSelect
+                    departments={departmentOptions}
+                    selectedDepartments={resolvedDepartments}
+                    allLabel={allDepartmentsDisplayLabel}
+                    disabled={!canSwitchDepartments}
+                    lockedLabel={singleAssignedDepartment ?? allDepartmentsDisplayLabel}
+                    showLabelPrefix={false}
+                    alignRight
+                    onApply={handleSelectAndSaveDepartments}
+                  />
+                }
                 onInspectTicket={setInspectedTicket}
                 onDrillToExplorer={handleDrillToExplorer}
               />
@@ -2938,6 +2974,7 @@ function AuthenticatedWorkspace({
           onClose={() => setIsImportOpen(false)}
           currentSource={sourceMeta}
           selectedDepartment={resolvedDepartment}
+          selectedDepartments={resolvedDepartments}
           sampleTickets={sampleTickets}
           onLoadTickets={handleLoadTickets}
         />

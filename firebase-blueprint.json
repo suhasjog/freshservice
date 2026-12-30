@@ -162,6 +162,10 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "selectedDepartments": {
+          "type": "array",
+          "description": "Optional bounded list (max 50) of saved Freshservice department/group names; empty array means all allowed departments."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

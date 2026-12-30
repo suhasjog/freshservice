@@ -1486,29 +1486,63 @@ async function startServer() {
       return;
     }
 
-    const rawDeptParam =
-      typeof req.query.department === 'string'
-        ? req.query.department.trim().replace(/\s+/g, ' ').slice(0, 80)
-        : '';
-    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-
-    let effectiveDepartment = 'All';
-    if (rawDeptParam && rawDeptParam.toLowerCase() !== 'all') {
-      if (!caller.allDepartments && !isCallerDepartmentAllowed(rawDeptParam, caller)) {
-        res.status(403).json({
-          error: 'You do not have permission to view tickets for the requested department.',
-        });
-        return;
+    const requestedDeptList: string[] = [];
+    const seenRequestedDept = new Set<string>();
+    const addRequestedDept = (raw: string) => {
+      const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 80);
+      if (!cleaned || cleaned.toLowerCase() === 'all') return;
+      const key = cleaned.toLowerCase();
+      if (!seenRequestedDept.has(key) && requestedDeptList.length < 50) {
+        seenRequestedDept.add(key);
+        requestedDeptList.push(cleaned);
       }
-      effectiveDepartment = rawDeptParam;
-    } else if (!caller.allDepartments && caller.departments.length === 1) {
-      effectiveDepartment = caller.departments[0];
+    };
+
+    if (typeof req.query.departments === 'string') {
+      for (const part of req.query.departments.split(',')) {
+        addRequestedDept(part);
+      }
+    } else if (Array.isArray(req.query.departments)) {
+      for (const item of req.query.departments) {
+        if (typeof item === 'string') {
+          for (const part of item.split(',')) addRequestedDept(part);
+        }
+      }
+    } else if (typeof req.query.department === 'string') {
+      for (const part of req.query.department.split(',')) {
+        addRequestedDept(part);
+      }
+    } else if (Array.isArray(req.query.department)) {
+      for (const item of req.query.department) {
+        if (typeof item === 'string') {
+          for (const part of item.split(',')) addRequestedDept(part);
+        }
+      }
     }
 
-    const deptNorm = effectiveDepartment.toLowerCase();
-    const isAllDeptRequest = effectiveDepartment === 'All';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+    let effectiveDepartments: string[] = [];
+    if (requestedDeptList.length > 0) {
+      if (!caller.allDepartments) {
+        for (const dept of requestedDeptList) {
+          if (!isCallerDepartmentAllowed(dept, caller)) {
+            res.status(403).json({
+              error: 'You do not have permission to view tickets for one or more requested departments.',
+            });
+            return;
+          }
+        }
+      }
+      effectiveDepartments = requestedDeptList;
+    } else if (!caller.allDepartments && caller.departments.length === 1) {
+      effectiveDepartments = [caller.departments[0]];
+    }
+
+    const effectiveDeptNormSet = new Set(effectiveDepartments.map((d) => d.toLowerCase()));
+    const isAllDeptRequest = effectiveDepartments.length === 0;
+    const isSingleDeptRequest = effectiveDepartments.length === 1;
     const allCacheKey = `${host}:__ALL__`;
-    const deptCacheKey = `${host}:dept:${deptNorm}`;
 
     try {
       const metadata = await fetchFreshserviceMetadata(host, apiKey, forceRefresh);
@@ -1540,30 +1574,48 @@ async function startServer() {
         ).sort((a, b) => a.localeCompare(b));
       };
 
+      const respondWithTickets = (
+        sourceTickets: Array<Record<string, unknown> & {id: number; group: string}>,
+        allKnownGroupTickets: ReadonlyArray<{group: string}>,
+        syncedAt: string,
+        fetchedAtMs: number,
+        cached: boolean
+      ): void => {
+        const scopedToRequested = isAllDeptRequest
+          ? sourceTickets
+          : sourceTickets.filter((tk) => effectiveDeptNormSet.has(tk.group.trim().toLowerCase()));
+        const authorizedTickets = caller.allDepartments
+          ? scopedToRequested
+          : scopedToRequested.filter((tk) => isCallerDepartmentAllowed(tk.group, caller));
+        const seenIds = new Set<number>();
+        const dedupedTickets: Array<Record<string, unknown> & {id: number; group: string}> = [];
+        for (const tk of authorizedTickets) {
+          if (!seenIds.has(tk.id)) {
+            seenIds.add(tk.id);
+            dedupedTickets.push(tk);
+          }
+        }
+        const withNotes = attachLatestResolutionNotes(host, dedupedTickets);
+
+        res.json({
+          domain: host,
+          syncedAt,
+          fetchedAt: new Date(fetchedAtMs).toISOString(),
+          cacheExpiresAt: new Date(fetchedAtMs + FRESHSERVICE_TICKETS_TTL_MS).toISOString(),
+          cached,
+          selectedDepartment: isSingleDeptRequest ? effectiveDepartments[0] : 'All',
+          selectedDepartments: effectiveDepartments,
+          ticketScope: isAllDeptRequest ? 'all' : isSingleDeptRequest ? 'department' : 'departments',
+          tickets: withNotes,
+          departments: buildDepartmentList(allKnownGroupTickets),
+        });
+      };
+
       const respondWithEntry = (
         entry: FreshserviceTicketsCacheEntry,
         cached: boolean
       ): void => {
-        const scopedToRequested =
-          isAllDeptRequest
-            ? entry.tickets
-            : entry.tickets.filter((tk) => tk.group.trim().toLowerCase() === deptNorm);
-        const authorizedTickets = caller.allDepartments
-          ? scopedToRequested
-          : scopedToRequested.filter((tk) => isCallerDepartmentAllowed(tk.group, caller));
-        const withNotes = attachLatestResolutionNotes(host, authorizedTickets);
-
-        res.json({
-          domain: host,
-          syncedAt: entry.syncedAt,
-          fetchedAt: new Date(entry.fetchedAtMs).toISOString(),
-          cacheExpiresAt: new Date(entry.fetchedAtMs + FRESHSERVICE_TICKETS_TTL_MS).toISOString(),
-          cached,
-          selectedDepartment: effectiveDepartment,
-          ticketScope: isAllDeptRequest ? 'all' : 'department',
-          tickets: withNotes,
-          departments: buildDepartmentList(entry.tickets),
-        });
+        respondWithTickets(entry.tickets, entry.tickets, entry.syncedAt, entry.fetchedAtMs, cached);
       };
 
       const nowMs = Date.now();
@@ -1573,22 +1625,34 @@ async function startServer() {
         return ageMs < FRESHSERVICE_TICKETS_TTL_MS && (!forceRefresh || ageMs < FRESHSERVICE_REFRESH_COOLDOWN_MS);
       };
 
-      // Serve from exact department cache or warm __ALL__ cache (0 Freshservice API calls)
+      // Serve from warm __ALL__ cache whenever available (0 Freshservice API calls)
+      const warmAllEntry = freshserviceTicketsCache.get(allCacheKey);
+      if (canUseCacheEntry(warmAllEntry)) {
+        respondWithEntry(warmAllEntry, true);
+        return;
+      }
+
+      // Serve single or multiple departments from individual per-department caches if all are warm
       if (!isAllDeptRequest) {
-        const exactDeptEntry = freshserviceTicketsCache.get(deptCacheKey);
-        if (canUseCacheEntry(exactDeptEntry)) {
-          respondWithEntry(exactDeptEntry, true);
-          return;
+        const cachedEntries: FreshserviceTicketsCacheEntry[] = [];
+        let allWarm = true;
+        for (const dept of effectiveDepartments) {
+          const entry = freshserviceTicketsCache.get(`${host}:dept:${dept.toLowerCase()}`);
+          if (canUseCacheEntry(entry)) {
+            cachedEntries.push(entry);
+          } else {
+            allWarm = false;
+            break;
+          }
         }
-        const warmAllEntry = freshserviceTicketsCache.get(allCacheKey);
-        if (canUseCacheEntry(warmAllEntry)) {
-          respondWithEntry(warmAllEntry, true);
-          return;
-        }
-      } else {
-        const warmAllEntry = freshserviceTicketsCache.get(allCacheKey);
-        if (canUseCacheEntry(warmAllEntry)) {
-          respondWithEntry(warmAllEntry, true);
+        if (allWarm && cachedEntries.length === effectiveDepartments.length) {
+          const merged = cachedEntries.flatMap((e) => e.tickets);
+          const oldestFetched = Math.min(...cachedEntries.map((e) => e.fetchedAtMs));
+          const latestSyncedAt = cachedEntries
+            .map((e) => e.syncedAt)
+            .sort()
+            .at(-1) || new Date(oldestFetched).toISOString();
+          respondWithTickets(merged, merged, latestSyncedAt, oldestFetched, true);
           return;
         }
       }
@@ -1809,48 +1873,91 @@ async function startServer() {
         return promise;
       };
 
-      const matchedGroupId = !isAllDeptRequest ? groupIdByNormName.get(deptNorm) : undefined;
-      if (!isAllDeptRequest && matchedGroupId) {
-        const inflight = freshserviceTicketsInFlight.get(deptCacheKey);
-        if (inflight) {
-          const entry = await inflight;
-          respondWithEntry(entry, true);
-          return;
-        }
-        const deptTask = (async () => {
-          try {
-            const rawFiltered = await fetchFreshserviceFilteredTicketsByGroup(
-              host,
-              apiKey,
-              matchedGroupId,
-              10
-            );
-            return await mapTicketsAndCache(deptCacheKey, rawFiltered, 'department');
-          } finally {
-            freshserviceTicketsInFlight.delete(deptCacheKey);
-          }
-        })();
-        freshserviceTicketsInFlight.set(deptCacheKey, deptTask);
+      if (!isAllDeptRequest) {
+        const deptPlans = effectiveDepartments.map((dept) => {
+          const norm = dept.toLowerCase();
+          return {
+            dept,
+            norm,
+            cacheKey: `${host}:dept:${norm}`,
+            groupId: groupIdByNormName.get(norm),
+          };
+        });
+        const uncachedCount = deptPlans.filter(
+          (p) => !canUseCacheEntry(freshserviceTicketsCache.get(p.cacheKey))
+        ).length;
+        const allHaveGroupIds = deptPlans.every((p) => typeof p.groupId === 'number');
 
-        try {
-          const entry = await deptTask;
-          respondWithEntry(entry, false);
-          return;
-        } catch (filterErr) {
-          const statusCode = (filterErr as Error & {statusCode?: number}).statusCode;
-          // If tenant rejects /tickets/filter (e.g. HTTP 400), fall back to cached full fetch
-          if (statusCode === 400 || statusCode === 404 || statusCode === 422) {
-            const fallbackEntry = await fetchAllTicketsEntry();
-            respondWithEntry(fallbackEntry, false);
+        // Only use per-group /tickets/filter when every requested department resolves cleanly
+        // and fetching individually is fewer calls than loading the full ticket set once
+        if (allHaveGroupIds && uncachedCount <= 4) {
+          const loadSingleDeptEntry = async (
+            cacheKey: string,
+            groupId: number
+          ): Promise<{entry: FreshserviceTicketsCacheEntry; fromCache: boolean}> => {
+            const warm = freshserviceTicketsCache.get(cacheKey);
+            if (canUseCacheEntry(warm)) {
+              return {entry: warm, fromCache: true};
+            }
+            const inflight = freshserviceTicketsInFlight.get(cacheKey);
+            if (inflight) {
+              return {entry: await inflight, fromCache: true};
+            }
+            const task = (async () => {
+              try {
+                const rawFiltered = await fetchFreshserviceFilteredTicketsByGroup(
+                  host,
+                  apiKey,
+                  groupId,
+                  10
+                );
+                return await mapTicketsAndCache(cacheKey, rawFiltered, 'department');
+              } finally {
+                freshserviceTicketsInFlight.delete(cacheKey);
+              }
+            })();
+            freshserviceTicketsInFlight.set(cacheKey, task);
+            return {entry: await task, fromCache: false};
+          };
+
+          try {
+            const results = await Promise.all(
+              deptPlans.map((p) => loadSingleDeptEntry(p.cacheKey, p.groupId!))
+            );
+            const merged = results.flatMap((r) => r.entry.tickets);
+            const oldestFetched = Math.min(...results.map((r) => r.entry.fetchedAtMs));
+            const latestSyncedAt =
+              results
+                .map((r) => r.entry.syncedAt)
+                .sort()
+                .at(-1) || new Date(oldestFetched).toISOString();
+            const allCached = results.every((r) => r.fromCache);
+            respondWithTickets(merged, merged, latestSyncedAt, oldestFetched, allCached);
             return;
+          } catch (filterErr) {
+            const statusCode = (filterErr as Error & {statusCode?: number}).statusCode;
+            if (statusCode === 400 || statusCode === 404 || statusCode === 422) {
+              const fallbackEntry = await fetchAllTicketsEntry();
+              respondWithEntry(fallbackEntry, false);
+              return;
+            }
+            // Serve stale per-department caches when every requested dept has one during transient outage
+            const staleEntries = deptPlans
+              .map((p) => freshserviceTicketsCache.get(p.cacheKey))
+              .filter((e): e is FreshserviceTicketsCacheEntry => Boolean(e));
+            if (staleEntries.length === deptPlans.length) {
+              const merged = staleEntries.flatMap((e) => e.tickets);
+              const oldestFetched = Math.min(...staleEntries.map((e) => e.fetchedAtMs));
+              const latestSyncedAt =
+                staleEntries
+                  .map((e) => e.syncedAt)
+                  .sort()
+                  .at(-1) || new Date(oldestFetched).toISOString();
+              respondWithTickets(merged, merged, latestSyncedAt, oldestFetched, true);
+              return;
+            }
+            throw filterErr;
           }
-          // Serve stale exact department cache if available during transient outage/rate limit
-          const staleEntry = freshserviceTicketsCache.get(deptCacheKey);
-          if (staleEntry) {
-            respondWithEntry(staleEntry, true);
-            return;
-          }
-          throw filterErr;
         }
       }
 

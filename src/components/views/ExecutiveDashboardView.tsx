@@ -71,6 +71,7 @@ interface ExecutiveDashboardViewProps {
   onChangeDepartment?: (dept: string) => void;
   canViewAllDepartments?: boolean;
   allowedDepartments?: string[];
+  departmentSelector?: React.ReactNode;
   onInspectTicket?: (ticket: TicketRecord) => void;
   onDrillToExplorer: (patch: ExecutiveDrilldownPatch) => void;
 }
@@ -86,6 +87,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   onChangeDepartment,
   canViewAllDepartments = true,
   allowedDepartments,
+  departmentSelector,
   onDrillToExplorer,
 }) => {
   const groups = useMemo(() => {
@@ -640,7 +642,9 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <span>Compare</span>
           </button>
 
-          {isDepartmentLocked ? (
+          {departmentSelector ? (
+            departmentSelector
+          ) : isDepartmentLocked ? (
             <span
               title="Scoped to your assigned department"
               className="inline-flex items-center gap-1.5 text-xs font-medium bg-md-surface-container/75 border border-md-outline-variant/80 rounded-full px-3 py-1.5 text-md-on-surface-variant whitespace-nowrap"

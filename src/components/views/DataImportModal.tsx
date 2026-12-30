@@ -9,6 +9,7 @@ interface DataImportModalProps {
   onClose: () => void;
   currentSource: DataSourceMeta;
   selectedDepartment?: string;
+  selectedDepartments?: string[];
   sampleTickets: TicketRecord[];
   onLoadTickets: (tickets: TicketRecord[], meta: DataSourceMeta, departments?: string[]) => void;
 }
@@ -18,6 +19,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
   onClose,
   currentSource,
   selectedDepartment,
+  selectedDepartments,
   sampleTickets,
   onLoadTickets,
 }) => {
@@ -83,7 +85,9 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
     setErrorMsg(null);
     try {
       const params = new URLSearchParams();
-      if (selectedDepartment && selectedDepartment !== 'All') {
+      if (selectedDepartments && selectedDepartments.length > 0) {
+        params.set('departments', selectedDepartments.join(','));
+      } else if (selectedDepartment && selectedDepartment !== 'All') {
         params.set('department', selectedDepartment);
       }
       params.set('refresh', '1');
@@ -95,6 +99,7 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
         syncedAt?: string;
         cached?: boolean;
         selectedDepartment?: string;
+        selectedDepartments?: string[];
         tickets?: TicketRecord[];
         departments?: string[];
       } | null = null;
@@ -112,10 +117,17 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
       if (!Array.isArray(data.tickets) || data.tickets.length === 0) {
         throw new Error('Connected to Freshservice, but no tickets were returned.');
       }
+      const returnedDepts = Array.isArray(data.selectedDepartments)
+        ? data.selectedDepartments
+        : [];
       const scopeLabel =
-        data.selectedDepartment && data.selectedDepartment !== 'All'
-          ? data.selectedDepartment
-          : 'All depts';
+        returnedDepts.length === 1
+          ? returnedDepts[0]
+          : returnedDepts.length > 1
+            ? `${returnedDepts.length} depts`
+            : data.selectedDepartment && data.selectedDepartment !== 'All'
+              ? data.selectedDepartment
+              : 'All depts';
       onLoadTickets(
         data.tickets,
         {

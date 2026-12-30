@@ -226,6 +226,700 @@
   }
 }
 
+@keyframes winter-snow-fall-a {
+  0% {
+    transform: translate3d(0, -8px, 0);
+  }
+  50% {
+    transform: translate3d(10px, 34px, 0);
+  }
+  100% {
+    transform: translate3d(-4px, 76px, 0);
+  }
+}
+
+@keyframes winter-snow-fall-b {
+  0% {
+    transform: translate3d(0, -8px, 0);
+  }
+  50% {
+    transform: translate3d(-12px, 32px, 0);
+  }
+  100% {
+    transform: translate3d(6px, 76px, 0);
+  }
+}
+
+@keyframes winter-skier-glide {
+  0% {
+    transform: translate3d(-60px, -6px, 0) rotate(5deg);
+    opacity: 0;
+  }
+  6% {
+    opacity: 0.95;
+  }
+  28% {
+    transform: translate3d(28vw, 4px, 0) rotate(1deg);
+  }
+  55% {
+    transform: translate3d(56vw, -2px, 0) rotate(4deg);
+  }
+  84% {
+    transform: translate3d(84vw, 5px, 0) rotate(2deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(106vw, 1px, 0) rotate(3deg);
+    opacity: 0;
+  }
+}
+
+@keyframes winter-twinkle {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes winter-festive-edge-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.winter-banner-sky {
+  background: linear-gradient(
+    180deg,
+    #cfe3f8 0%,
+    #e5f0fb 58%,
+    #f1f7fd 100%
+  );
+}
+
+.dark .winter-banner-sky {
+  background: linear-gradient(
+    180deg,
+    #0f1c33 0%,
+    #172a47 55%,
+    #1e3354 100%
+  );
+}
+
+.winter-stars {
+  opacity: 0.15;
+}
+
+.dark .winter-stars {
+  opacity: 0.95;
+}
+
+.winter-slope-back {
+  fill: url(#winterBackSlopeLight);
+}
+
+.dark .winter-slope-back {
+  fill: url(#winterBackSlopeDark);
+}
+
+.winter-slope-front {
+  fill: url(#winterFrontSlopeLight);
+}
+
+.dark .winter-slope-front {
+  fill: url(#winterFrontSlopeDark);
+}
+
+.winter-slope-rim {
+  stroke: rgba(255, 255, 255, 0.95);
+}
+
+.dark .winter-slope-rim {
+  stroke: rgba(226, 238, 252, 0.55);
+}
+
+.dark .winter-ski-blade {
+  stroke: #e2e8f0;
+}
+
+.winter-snowflake {
+  background-color: #ffffff;
+  box-shadow: 0 0 4px rgba(148, 197, 245, 0.75);
+  will-change: transform;
+}
+
+.dark .winter-snowflake {
+  background-color: #f8fafc;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.65);
+}
+
+.winter-snow-fall-a {
+  animation-name: winter-snow-fall-a;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.winter-snow-fall-b {
+  animation-name: winter-snow-fall-b;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.winter-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: winter-twinkle 2.8s ease-in-out infinite;
+}
+
+@keyframes winter-skier-glide-sidebar {
+  0% {
+    transform: translate3d(-44px, -3px, 0) rotate(5deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  38% {
+    transform: translate3d(88px, 3px, 0) rotate(2deg);
+  }
+  70% {
+    transform: translate3d(185px, -2px, 0) rotate(4deg);
+  }
+  90% {
+    transform: translate3d(252px, 2px, 0) rotate(2deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(296px, 0px, 0) rotate(3deg);
+    opacity: 0;
+  }
+}
+
+@keyframes winter-sleigh-glide {
+  0% {
+    transform: translate3d(-66px, 4px, 0) rotate(-3deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(125px, -2px, 0) rotate(-1deg);
+  }
+  88% {
+    transform: translate3d(255px, 2px, 0) rotate(-4deg);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(305px, -1px, 0) rotate(-3deg);
+    opacity: 0;
+  }
+}
+
+@keyframes winter-smoke-puff {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0.65;
+  }
+  60% {
+    transform: translate3d(5px, -9px, 0) scale(1.25);
+    opacity: 0.38;
+  }
+  100% {
+    transform: translate3d(10px, -18px, 0) scale(1.6);
+    opacity: 0;
+  }
+}
+
+.winter-cabin-sky {
+  background: linear-gradient(
+    180deg,
+    #d6e6f5 0%,
+    #e8eff7 56%,
+    #f6ece4 100%
+  );
+}
+
+.dark .winter-cabin-sky {
+  background: linear-gradient(
+    180deg,
+    #101d2e 0%,
+    #17293c 55%,
+    #253042 100%
+  );
+}
+
+.winter-sleigh-track {
+  will-change: transform, opacity;
+  animation: winter-sleigh-glide 13s linear infinite;
+  animation-delay: -3s;
+}
+
+.winter-smoke-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: winter-smoke-puff 3.4s ease-out infinite;
+}
+
+.winter-smoke-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: winter-smoke-puff 3.4s ease-out infinite;
+  animation-delay: -1.7s;
+}
+
+.winter-skier-track {
+  will-change: transform, opacity;
+  animation: winter-skier-glide 15s linear infinite;
+}
+
+.winter-skier-1 {
+  animation-duration: 14s;
+  animation-delay: -3.5s;
+}
+
+.winter-skier-2 {
+  animation-duration: 19s;
+  animation-delay: -11.5s;
+  opacity: 0.9;
+}
+
+.winter-skier-sidebar {
+  will-change: transform, opacity;
+  animation: winter-skier-glide-sidebar 10s linear infinite;
+  animation-delay: -2.2s;
+}
+
+.winter-text-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(241, 247, 253, 0.78) 0%,
+    rgba(241, 247, 253, 0.45) 55%,
+    transparent 100%
+  );
+}
+
+.dark .winter-text-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(15, 28, 51, 0.72) 0%,
+    rgba(15, 28, 51, 0.36) 55%,
+    transparent 100%
+  );
+}
+
+.winter-text-scrim-sidebar {
+  background: linear-gradient(
+    90deg,
+    rgba(244, 242, 240, 0.84) 0%,
+    rgba(244, 242, 240, 0.56) 64%,
+    transparent 100%
+  );
+}
+
+.dark .winter-text-scrim-sidebar {
+  background: linear-gradient(
+    90deg,
+    rgba(16, 29, 46, 0.78) 0%,
+    rgba(16, 29, 46, 0.46) 64%,
+    transparent 100%
+  );
+}
+
+.winter-festive-edge {
+  background: linear-gradient(
+    90deg,
+    rgba(220, 38, 38, 0.55) 0%,
+    rgba(250, 204, 21, 0.65) 18%,
+    rgba(22, 163, 74, 0.6) 36%,
+    rgba(186, 230, 253, 0.75) 54%,
+    rgba(220, 38, 38, 0.55) 72%,
+    rgba(250, 204, 21, 0.65) 88%,
+    rgba(22, 163, 74, 0.6) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 9s linear infinite;
+}
+
+/* ---- Seasonal & Firefighter Daily Animation Styles ---- */
+
+@keyframes seasonal-drive-across {
+  0% {
+    transform: translate3d(-110px, 0, 0);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(108vw, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-cloud-drift {
+  0% {
+    transform: translate3d(-80px, 0, 0);
+  }
+  100% {
+    transform: translate3d(108vw, 0, 0);
+  }
+}
+
+@keyframes seasonal-leaf-fall {
+  0% {
+    transform: translate3d(0, -10px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(16px, 32px, 0) rotate(130deg);
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(-6px, 74px, 0) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-firework-burst {
+  0%, 100% {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  65% {
+    transform: scale(1.12);
+    opacity: 0.65;
+  }
+  90% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-sparkle-rise {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(4px, -38px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonal-lightbar-red {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes seasonal-lightbar-blue {
+  0%, 49% {
+    opacity: 0.25;
+  }
+  50%, 100% {
+    opacity: 1;
+  }
+}
+
+@keyframes seasonal-beacon-pulse {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes seasonal-plane-glide {
+  0% {
+    transform: translate3d(-70px, 2px, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(52vw, -3px, 0);
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(106vw, 1px, 0);
+    opacity: 0;
+  }
+}
+
+/* Theme Skies (light & dark pairs) */
+.seasonal-sky-new-year {
+  background: linear-gradient(180deg, #1b2847 0%, #263861 58%, #344771 100%);
+}
+.dark .seasonal-sky-new-year {
+  background: linear-gradient(180deg, #0b1224 0%, #131f3b 58%, #1b2a4d 100%);
+}
+
+.seasonal-sky-day {
+  background: linear-gradient(180deg, #c9e2f8 0%, #e4f0fb 60%, #f4f8fc 100%);
+}
+.dark .seasonal-sky-day {
+  background: linear-gradient(180deg, #111f36 0%, #182b47 60%, #213756 100%);
+}
+
+.seasonal-sky-autumn {
+  background: linear-gradient(180deg, #e7d9c9 0%, #f5e6d2 55%, #faefe2 100%);
+}
+.dark .seasonal-sky-autumn {
+  background: linear-gradient(180deg, #23191d 0%, #312123 58%, #3d2825 100%);
+}
+
+.seasonal-sky-spring {
+  background: linear-gradient(180deg, #cce8f7 0%, #e6f4fb 58%, #f1f8ed 100%);
+}
+.dark .seasonal-sky-spring {
+  background: linear-gradient(180deg, #112233 0%, #172e3e 58%, #1b3438 100%);
+}
+
+.seasonal-sky-summer {
+  background: linear-gradient(180deg, #f3dec6 0%, #f8ead7 56%, #fcf4e8 100%);
+}
+.dark .seasonal-sky-summer {
+  background: linear-gradient(180deg, #1e1f33 0%, #2e293d 56%, #3f2f39 100%);
+}
+
+.seasonal-sky-fire-pride {
+  background: linear-gradient(180deg, #dfe6f0 0%, #eef2f7 60%, #f7eee8 100%);
+}
+.dark .seasonal-sky-fire-pride {
+  background: linear-gradient(180deg, #141c2b 0%, #1e283b 60%, #2b232a 100%);
+}
+
+.seasonal-sky-memorial {
+  background: linear-gradient(180deg, #cbd7e8 0%, #dde6f2 60%, #edf1f7 100%);
+}
+.dark .seasonal-sky-memorial {
+  background: linear-gradient(180deg, #0d1626 0%, #132138 60%, #1b2c47 100%);
+}
+
+/* Motion Utilities */
+.seasonal-engine-track {
+  will-change: transform, opacity;
+  animation: seasonal-drive-across 18s linear infinite;
+  animation-delay: -5s;
+}
+
+.seasonal-cloud-1 {
+  will-change: transform;
+  animation: seasonal-cloud-drift 38s linear infinite;
+  animation-delay: -8s;
+}
+
+.seasonal-cloud-2 {
+  will-change: transform;
+  animation: seasonal-cloud-drift 52s linear infinite;
+  animation-delay: -24s;
+}
+
+.seasonal-leaf {
+  will-change: transform, opacity;
+  animation: seasonal-leaf-fall 9s ease-in-out infinite;
+}
+
+.seasonal-firework {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: seasonal-firework-burst 4.6s ease-out infinite;
+}
+
+.seasonal-sparkle {
+  will-change: transform, opacity;
+  animation: seasonal-sparkle-rise 5.5s ease-out infinite;
+}
+
+.seasonal-lightbar-red {
+  animation: seasonal-lightbar-red 0.9s steps(1, end) infinite;
+}
+
+.seasonal-lightbar-blue {
+  animation: seasonal-lightbar-blue 0.9s steps(1, end) infinite;
+}
+
+.seasonal-beacon {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: seasonal-beacon-pulse 3.2s ease-in-out infinite;
+}
+
+.seasonal-plane-track {
+  will-change: transform, opacity;
+  animation: seasonal-plane-glide 24s linear infinite;
+  animation-delay: -7s;
+}
+
+/* Text legibility scrims for light/dark themed skies */
+.seasonal-scrim-light-on-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(248, 250, 252, 0.9) 0%,
+    rgba(248, 250, 252, 0.78) 42%,
+    rgba(248, 250, 252, 0.12) 78%,
+    transparent 100%
+  );
+}
+.dark .seasonal-scrim-light-on-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(11, 18, 36, 0.82) 0%,
+    rgba(11, 18, 36, 0.54) 50%,
+    transparent 100%
+  );
+}
+
+.seasonal-scrim-warm {
+  background: linear-gradient(
+    90deg,
+    rgba(250, 245, 238, 0.82) 0%,
+    rgba(250, 245, 238, 0.48) 54%,
+    transparent 100%
+  );
+}
+.dark .seasonal-scrim-warm {
+  background: linear-gradient(
+    90deg,
+    rgba(30, 24, 29, 0.78) 0%,
+    rgba(30, 24, 29, 0.42) 54%,
+    transparent 100%
+  );
+}
+
+.seasonal-scrim-sidebar-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(248, 250, 252, 0.9) 0%,
+    rgba(248, 250, 252, 0.74) 68%,
+    transparent 100%
+  );
+}
+.dark .seasonal-scrim-sidebar-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(11, 18, 36, 0.84) 0%,
+    rgba(11, 18, 36, 0.54) 68%,
+    transparent 100%
+  );
+}
+
+/* Edge Accent Variants */
+.seasonal-edge-new-year {
+  background: linear-gradient(
+    90deg,
+    rgba(250, 204, 21, 0.75) 0%,
+    rgba(96, 165, 250, 0.72) 28%,
+    rgba(253, 224, 71, 0.82) 52%,
+    rgba(129, 140, 248, 0.68) 76%,
+    rgba(250, 204, 21, 0.75) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 9s linear infinite;
+}
+
+.seasonal-edge-fire-safety {
+  background: linear-gradient(
+    90deg,
+    rgba(220, 38, 38, 0.72) 0%,
+    rgba(245, 158, 11, 0.7) 35%,
+    rgba(220, 38, 38, 0.72) 70%,
+    rgba(251, 191, 36, 0.7) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 10s linear infinite;
+}
+
+.seasonal-edge-winter {
+  background: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0.65) 0%,
+    rgba(186, 230, 253, 0.78) 40%,
+    rgba(37, 99, 235, 0.55) 75%,
+    rgba(56, 189, 248, 0.65) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 11s linear infinite;
+}
+
+.seasonal-edge-spring {
+  background: linear-gradient(
+    90deg,
+    rgba(34, 197, 94, 0.55) 0%,
+    rgba(250, 204, 21, 0.65) 36%,
+    rgba(56, 189, 248, 0.55) 72%,
+    rgba(34, 197, 94, 0.55) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 12s linear infinite;
+}
+
+.seasonal-edge-summer {
+  background: linear-gradient(
+    90deg,
+    rgba(245, 158, 11, 0.65) 0%,
+    rgba(234, 88, 12, 0.55) 40%,
+    rgba(253, 224, 71, 0.68) 74%,
+    rgba(245, 158, 11, 0.65) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 11s linear infinite;
+}
+
+.seasonal-edge-autumn {
+  background: linear-gradient(
+    90deg,
+    rgba(180, 83, 9, 0.62) 0%,
+    rgba(217, 119, 6, 0.68) 38%,
+    rgba(185, 28, 28, 0.55) 72%,
+    rgba(180, 83, 9, 0.62) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 12s linear infinite;
+}
+
+.seasonal-edge-memorial {
+  background: linear-gradient(
+    90deg,
+    rgba(37, 99, 235, 0.5) 0%,
+    rgba(148, 163, 184, 0.65) 50%,
+    rgba(37, 99, 235, 0.5) 100%
+  );
+  background-size: 200% 100%;
+  animation: winter-festive-edge-flow 16s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

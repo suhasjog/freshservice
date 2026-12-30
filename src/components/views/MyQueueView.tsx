@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Filter,
   Inbox,
-  Lock,
   RotateCcw,
   Search,
   User,
@@ -33,6 +32,7 @@ import {
   ExcelMultiSelectFilter,
   type MultiSelectOption,
 } from '../ui/ExcelMultiSelectFilter';
+import {DepartmentMultiSelect} from '../ui/DepartmentMultiSelect';
 import {
   type ColumnDataType,
   ColumnFilterPopover,
@@ -275,8 +275,8 @@ interface MyQueueViewProps {
   access: EffectiveUserAccess;
   availableDepartments: string[];
   canSwitchDepartments: boolean;
-  selectedDepartment: string;
-  onChangeDepartment: (nextDepartment: string) => void;
+  selectedDepartments: string[];
+  onChangeDepartments: (nextDepartments: string[]) => void;
   freshserviceDomain?: string | null;
   canPersistPreferences?: boolean;
   onInspectTicket: (ticket: TicketRecord) => void;
@@ -287,8 +287,8 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   access,
   availableDepartments,
   canSwitchDepartments,
-  selectedDepartment,
-  onChangeDepartment,
+  selectedDepartments,
+  onChangeDepartments,
   freshserviceDomain,
   canPersistPreferences = true,
   onInspectTicket,
@@ -490,7 +490,7 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   }, [
     segment,
     statusScope,
-    selectedDepartment,
+    selectedDepartments,
     statusFilters,
     priorityFilters,
     categoryFilters,
@@ -616,11 +616,15 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   const pageEntries = sortedEntries.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const scopeLabel = canSwitchDepartments
-    ? selectedDepartment && selectedDepartment !== 'All'
-      ? selectedDepartment
-      : access.allDepartments
-        ? 'All departments'
-        : `${access.departments.length} assigned departments`
+    ? selectedDepartments.length === 1
+      ? selectedDepartments[0]
+      : selectedDepartments.length > 1
+        ? selectedDepartments.length <= 2
+          ? selectedDepartments.join(', ')
+          : `${selectedDepartments.length} departments`
+        : access.allDepartments
+          ? 'All departments'
+          : `${access.departments.length} assigned departments`
     : availableDepartments[0] || access.departments[0] || 'Assigned department';
 
   const identitySubtitle =
@@ -904,38 +908,20 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
             )}
           </div>
 
-          {canSwitchDepartments ? (
-            <label className="inline-flex items-center gap-1.5 text-xs text-md-on-surface-variant">
-              <span className="font-medium hidden sm:inline">Department</span>
-              <select
-                aria-label="Filter dashboard by department"
-                value={selectedDepartment}
-                onChange={(e) => onChangeDepartment(e.target.value)}
-                className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface cursor-pointer"
-              >
-                <option value="All">
-                  {access.allDepartments
-                    ? 'All Departments'
-                    : `All Assigned (${availableDepartments.length})`}
-                </option>
-                {availableDepartments.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <span
-              className="inline-flex items-center gap-1.5 text-xs font-medium bg-md-surface-container/75 border border-md-outline-variant/80 rounded-full px-3 py-1.5 text-md-on-surface-variant whitespace-nowrap"
-              title="Scoped to your assigned department"
-            >
-              <Lock className="w-3 h-3 shrink-0" />
-              <span className="max-w-[180px] truncate">
-                {availableDepartments[0] || access.departments[0] || 'Assigned Department'}
-              </span>
-            </span>
-          )}
+          <DepartmentMultiSelect
+            departments={availableDepartments}
+            selectedDepartments={selectedDepartments}
+            allLabel={
+              access.allDepartments
+                ? 'All Departments'
+                : `All Assigned (${availableDepartments.length})`
+            }
+            disabled={!canSwitchDepartments}
+            lockedLabel={
+              availableDepartments[0] || access.departments[0] || 'Assigned Department'
+            }
+            onApply={onChangeDepartments}
+          />
 
           <ExcelMultiSelectFilter
             label="Status"

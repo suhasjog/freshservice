@@ -228,10 +228,28 @@ export async function saveUserExplorerColumnPrefs(
   }
 }
 
+const MAX_SELECTED_DEPARTMENTS = 50;
+
 function sanitizeSelectedDepartment(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_DEPARTMENT_NAME_LENGTH);
   return cleaned.length > 0 ? cleaned : null;
+}
+
+export function sanitizeSelectedDepartments(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const cleaned = sanitizeSelectedDepartment(item);
+    if (!cleaned || cleaned.toLowerCase() === 'all') continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key) && out.length < MAX_SELECTED_DEPARTMENTS) {
+      seen.add(key);
+      out.push(cleaned);
+    }
+  }
+  return out;
 }
 
 export function subscribeUserDepartmentPref(
@@ -269,9 +287,63 @@ export function subscribeUserDepartmentPref(
   );
 }
 
+export function subscribeUserDepartmentsPref(
+  rawEmail: string,
+  onUpdate: (selectedDepartments: string[] | null) => void,
+  onError?: (err: Error) => void
+): () => void {
+  if (getImpersonatedUserEmail()) {
+    return () => {};
+  }
+  const email = normalizeEmail(rawEmail);
+  const currentEmail = normalizeEmail(auth.currentUser?.email || '');
+  if (!isValidEmailAddress(email) || email !== currentEmail) {
+    return () => {};
+  }
+
+  const docPath = `${USER_PREFERENCES_COLLECTION}/${email}`;
+  return onSnapshot(
+    doc(db, USER_PREFERENCES_COLLECTION, email),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snapshot.data() as Record<string, unknown>;
+      const multi = sanitizeSelectedDepartments(data.selectedDepartments);
+      if (multi !== null) {
+        onUpdate(multi);
+        return;
+      }
+      const legacySingle = sanitizeSelectedDepartment(data.selectedDepartment);
+      if (legacySingle) {
+        onUpdate(legacySingle.toLowerCase() === 'all' ? [] : [legacySingle]);
+        return;
+      }
+      onUpdate(null);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
 export async function saveUserDepartmentPref(
   rawEmail: string,
   department: string
+): Promise<void> {
+  const cleaned = sanitizeSelectedDepartment(department);
+  if (!cleaned) return;
+  await saveUserDepartmentsPref(rawEmail, cleaned.toLowerCase() === 'all' ? [] : [cleaned]);
+}
+
+export async function saveUserDepartmentsPref(
+  rawEmail: string,
+  departments: string[]
 ): Promise<void> {
   if (getImpersonatedUserEmail()) {
     return;
@@ -287,8 +359,9 @@ export async function saveUserDepartmentPref(
     return;
   }
 
-  const selectedDepartment = sanitizeSelectedDepartment(department);
-  if (!selectedDepartment) return;
+  const selectedDepartments = sanitizeSelectedDepartments(departments) ?? [];
+  const selectedDepartment =
+    selectedDepartments.length === 1 ? selectedDepartments[0] : 'All';
 
   const docPath = `${USER_PREFERENCES_COLLECTION}/${email}`;
   const ref = doc(db, USER_PREFERENCES_COLLECTION, email);
@@ -297,6 +370,7 @@ export async function saveUserDepartmentPref(
     if (existing.exists()) {
       await updateDoc(ref, {
         selectedDepartment,
+        selectedDepartments,
         updatedAt: serverTimestamp(),
         updatedByUid: currentUser.uid,
       });
@@ -306,6 +380,7 @@ export async function saveUserDepartmentPref(
         explorerHiddenColumns: [],
         explorerColumnWidths: {},
         selectedDepartment,
+        selectedDepartments,
         updatedAt: serverTimestamp(),
         updatedByUid: currentUser.uid,
       });
@@ -314,4 +389,5 @@ export async function saveUserDepartmentPref(
     handleFirestoreError(error, OperationType.WRITE, docPath);
   }
 }
+
 

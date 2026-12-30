@@ -289,6 +289,7 @@ service cloud.firestore {
           'explorerHiddenColumns',
           'explorerColumnWidths',
           'selectedDepartment',
+          'selectedDepartments',
           'updatedAt',
           'updatedByUid'
         ])
@@ -302,6 +303,20 @@ service cloud.firestore {
         && (
           !('selectedDepartment' in data)
           || (data.selectedDepartment is string && data.selectedDepartment.size() >= 1 && data.selectedDepartment.size() <= 80)
+        )
+        && (
+          !('selectedDepartments' in data)
+          || (
+            data.selectedDepartments is list
+            && data.selectedDepartments.size() <= 50
+            && (
+              data.selectedDepartments.size() == 0
+              || (
+                isValidDepartmentName(data.selectedDepartments[0])
+                && isValidDepartmentName(data.selectedDepartments[data.selectedDepartments.size() - 1])
+              )
+            )
+          )
         )
         && data.updatedAt is timestamp
         && isValidUid(data.updatedByUid);
@@ -472,6 +487,7 @@ service cloud.firestore {
           'explorerHiddenColumns',
           'explorerColumnWidths',
           'selectedDepartment',
+          'selectedDepartments',
           'updatedAt',
           'updatedByUid'
         ])
