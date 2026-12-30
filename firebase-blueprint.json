@@ -156,6 +156,12 @@
           "type": "object",
           "description": "Optional pixel widths (integer 72 to 720) keyed by Ticket Explorer column key (max 15 entries)."
         },
+        "selectedDepartment": {
+          "type": "string",
+          "description": "Optional saved default department selection ('All' or a department name, 1 to 80 chars).",
+          "minLength": 1,
+          "maxLength": 80
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",

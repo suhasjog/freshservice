@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Filter,
   Inbox,
+  Lock,
   RotateCcw,
   Search,
   User,
@@ -274,6 +275,8 @@ interface MyQueueViewProps {
   access: EffectiveUserAccess;
   availableDepartments: string[];
   canSwitchDepartments: boolean;
+  selectedDepartment: string;
+  onChangeDepartment: (nextDepartment: string) => void;
   freshserviceDomain?: string | null;
   canPersistPreferences?: boolean;
   onInspectTicket: (ticket: TicketRecord) => void;
@@ -284,6 +287,8 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   access,
   availableDepartments,
   canSwitchDepartments,
+  selectedDepartment,
+  onChangeDepartment,
   freshserviceDomain,
   canPersistPreferences = true,
   onInspectTicket,
@@ -294,7 +299,6 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   const [attentionOnly, setAttentionOnly] = useState<boolean>(false);
 
   // Excel-style multi-select filters (null = all selected / inactive)
-  const [departmentFilters, setDepartmentFilters] = useState<string[] | null>(null);
   const [statusFilters, setStatusFilters] = useState<string[] | null>(null);
   const [priorityFilters, setPriorityFilters] = useState<string[] | null>(null);
   const [categoryFilters, setCategoryFilters] = useState<string[] | null>(null);
@@ -317,20 +321,6 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   useEffect(() => {
     setManualAgentOverride(loadAgentOverride(access.email));
   }, [access.email]);
-
-  // Clear department multi-select if user scope narrows
-  useEffect(() => {
-    if (!canSwitchDepartments) {
-      setDepartmentFilters(null);
-      return;
-    }
-    setDepartmentFilters((prev) => {
-      if (!prev) return null;
-      const allowedSet = new Set(availableDepartments.map((d) => d.toLowerCase()));
-      const pruned = prev.filter((d) => allowedSet.has(d.toLowerCase()));
-      return pruned.length === 0 ? null : pruned;
-    });
-  }, [canSwitchDepartments, availableDepartments]);
 
   const availableAgents = useMemo(() => getAvailableQueueAgents(tickets), [tickets]);
 
@@ -375,9 +365,6 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   // Facet options for the Excel-style multi-select filter bar
   const facetOptions = useMemo(() => {
     return {
-      group: buildMultiSelectOptions(queueEntries, (e) => e.ticket.group, (a, b) =>
-        a.value.localeCompare(b.value)
-      ),
       status: buildMultiSelectOptions(queueEntries, (e) => e.ticket.status, (a, b) =>
         compareTicketStatuses(a.value, b.value)
       ),
@@ -401,13 +388,6 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
     return queueEntries.filter((entry) => {
       const t = entry.ticket;
       if (segment !== 'all' && entry.bucket !== segment) return false;
-      if (
-        canSwitchDepartments &&
-        departmentFilters &&
-        !departmentFilters.includes(t.group)
-      ) {
-        return false;
-      }
       if (statusFilters && !statusFilters.includes(t.status)) return false;
       if (priorityFilters && !priorityFilters.includes(t.priority)) return false;
       if (
@@ -455,8 +435,6 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   }, [
     queueEntries,
     segment,
-    canSwitchDepartments,
-    departmentFilters,
     statusFilters,
     priorityFilters,
     categoryFilters,
@@ -512,7 +490,7 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   }, [
     segment,
     statusScope,
-    departmentFilters,
+    selectedDepartment,
     statusFilters,
     priorityFilters,
     categoryFilters,
@@ -590,8 +568,7 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   );
 
   const hasMultiSelectFilters = Boolean(
-    departmentFilters ||
-      statusFilters ||
+    statusFilters ||
       priorityFilters ||
       categoryFilters ||
       typeFilters ||
@@ -609,7 +586,6 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   const resetFilters = () => {
     setSegment('all');
     setStatusScope('active');
-    setDepartmentFilters(null);
     setStatusFilters(null);
     setPriorityFilters(null);
     setCategoryFilters(null);
@@ -640,10 +616,8 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
   const pageEntries = sortedEntries.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const scopeLabel = canSwitchDepartments
-    ? departmentFilters && departmentFilters.length > 0
-      ? departmentFilters.length === 1
-        ? departmentFilters[0]
-        : `${departmentFilters.length} departments`
+    ? selectedDepartment && selectedDepartment !== 'All'
+      ? selectedDepartment
       : access.allDepartments
         ? 'All departments'
         : `${access.departments.length} assigned departments`
@@ -930,25 +904,38 @@ export const MyQueueView: React.FC<MyQueueViewProps> = ({
             )}
           </div>
 
-          <ExcelMultiSelectFilter
-            label="Department"
-            allLabel={
-              access.allDepartments
-                ? 'All Departments'
-                : canSwitchDepartments
-                  ? `All Assigned (${availableDepartments.length})`
-                  : `Department: ${availableDepartments[0] ?? 'Assigned'}`
-            }
-            pluralLabel="Departments"
-            options={facetOptions.group}
-            selectedValues={canSwitchDepartments ? departmentFilters : null}
-            disabled={!canSwitchDepartments}
-            lockedTitle="Scoped to your assigned department"
-            onChange={(next) => {
-              if (!canSwitchDepartments) return;
-              setDepartmentFilters(next);
-            }}
-          />
+          {canSwitchDepartments ? (
+            <label className="inline-flex items-center gap-1.5 text-xs text-md-on-surface-variant">
+              <span className="font-medium hidden sm:inline">Department</span>
+              <select
+                aria-label="Filter dashboard by department"
+                value={selectedDepartment}
+                onChange={(e) => onChangeDepartment(e.target.value)}
+                className="text-xs font-medium bg-md-surface-lowest border border-md-outline-variant rounded-full px-3 py-1.5 text-md-on-surface cursor-pointer"
+              >
+                <option value="All">
+                  {access.allDepartments
+                    ? 'All Departments'
+                    : `All Assigned (${availableDepartments.length})`}
+                </option>
+                {availableDepartments.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1.5 text-xs font-medium bg-md-surface-container/75 border border-md-outline-variant/80 rounded-full px-3 py-1.5 text-md-on-surface-variant whitespace-nowrap"
+              title="Scoped to your assigned department"
+            >
+              <Lock className="w-3 h-3 shrink-0" />
+              <span className="max-w-[180px] truncate">
+                {availableDepartments[0] || access.departments[0] || 'Assigned Department'}
+              </span>
+            </span>
+          )}
 
           <ExcelMultiSelectFilter
             label="Status"

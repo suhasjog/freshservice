@@ -1,4 +1,4 @@
-import {doc, onSnapshot, serverTimestamp, setDoc, Timestamp} from 'firebase/firestore';
+import {doc, getDoc, onSnapshot, serverTimestamp, setDoc, Timestamp, updateDoc} from 'firebase/firestore';
 import {
   auth,
   db,
@@ -6,7 +6,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
-import {isValidEmailAddress, normalizeEmail} from '../utils/accessControl';
+import {isValidEmailAddress, MAX_DEPARTMENT_NAME_LENGTH, normalizeEmail} from '../utils/accessControl';
 
 const USER_PREFERENCES_COLLECTION = 'userPreferences';
 
@@ -212,14 +212,106 @@ export async function saveUserExplorerColumnPrefs(
 
   const docPath = `${USER_PREFERENCES_COLLECTION}/${email}`;
   try {
-    await setDoc(doc(db, USER_PREFERENCES_COLLECTION, email), {
-      explorerColumnOrder: sanitized.order,
-      explorerHiddenColumns: sanitized.hiddenColumns,
-      explorerColumnWidths: cleanWidths,
-      updatedAt: serverTimestamp(),
-      updatedByUid: currentUser.uid,
-    });
+    await setDoc(
+      doc(db, USER_PREFERENCES_COLLECTION, email),
+      {
+        explorerColumnOrder: sanitized.order,
+        explorerHiddenColumns: sanitized.hiddenColumns,
+        explorerColumnWidths: cleanWidths,
+        updatedAt: serverTimestamp(),
+        updatedByUid: currentUser.uid,
+      },
+      {merge: true}
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, docPath);
   }
 }
+
+function sanitizeSelectedDepartment(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_DEPARTMENT_NAME_LENGTH);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export function subscribeUserDepartmentPref(
+  rawEmail: string,
+  onUpdate: (selectedDepartment: string | null) => void,
+  onError?: (err: Error) => void
+): () => void {
+  if (getImpersonatedUserEmail()) {
+    return () => {};
+  }
+  const email = normalizeEmail(rawEmail);
+  const currentEmail = normalizeEmail(auth.currentUser?.email || '');
+  if (!isValidEmailAddress(email) || email !== currentEmail) {
+    return () => {};
+  }
+
+  const docPath = `${USER_PREFERENCES_COLLECTION}/${email}`;
+  return onSnapshot(
+    doc(db, USER_PREFERENCES_COLLECTION, email),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const data = snapshot.data() as Record<string, unknown>;
+      onUpdate(sanitizeSelectedDepartment(data.selectedDepartment));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function saveUserDepartmentPref(
+  rawEmail: string,
+  department: string
+): Promise<void> {
+  if (getImpersonatedUserEmail()) {
+    return;
+  }
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.email || !currentUser.emailVerified) {
+    return;
+  }
+
+  const email = normalizeEmail(rawEmail);
+  const callerEmail = normalizeEmail(currentUser.email);
+  if (!isValidEmailAddress(email) || email !== callerEmail) {
+    return;
+  }
+
+  const selectedDepartment = sanitizeSelectedDepartment(department);
+  if (!selectedDepartment) return;
+
+  const docPath = `${USER_PREFERENCES_COLLECTION}/${email}`;
+  const ref = doc(db, USER_PREFERENCES_COLLECTION, email);
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        selectedDepartment,
+        updatedAt: serverTimestamp(),
+        updatedByUid: currentUser.uid,
+      });
+    } else {
+      await setDoc(ref, {
+        explorerColumnOrder: [...EXPLORER_COLUMN_KEYS],
+        explorerHiddenColumns: [],
+        explorerColumnWidths: {},
+        selectedDepartment,
+        updatedAt: serverTimestamp(),
+        updatedByUid: currentUser.uid,
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+

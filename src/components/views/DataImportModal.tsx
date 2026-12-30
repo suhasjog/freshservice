@@ -8,6 +8,7 @@ interface DataImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentSource: DataSourceMeta;
+  selectedDepartment?: string;
   sampleTickets: TicketRecord[];
   onLoadTickets: (tickets: TicketRecord[], meta: DataSourceMeta, departments?: string[]) => void;
 }
@@ -16,13 +17,19 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
   isOpen,
   onClose,
   currentSource,
+  selectedDepartment,
   sampleTickets,
   onLoadTickets,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [apiStatus, setApiStatus] = useState<{configured: boolean; domain: string | null}>({
+  const [apiStatus, setApiStatus] = useState<{
+    configured: boolean;
+    domain: string | null;
+    integrationUserConfigured: boolean;
+  }>({
     configured: false,
     domain: null,
+    integrationUserConfigured: false,
   });
   const [syncing, setSyncing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -34,16 +41,21 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
     authorizedFetch('/api/freshservice/status')
       .then(async (r) => {
         const txt = await r.text();
-        return JSON.parse(txt) as {configured?: boolean; domain?: string | null};
+        return JSON.parse(txt) as {
+          configured?: boolean;
+          domain?: string | null;
+          integrationUserConfigured?: boolean;
+        };
       })
       .then((data) => {
         setApiStatus({
           configured: Boolean(data.configured),
           domain: data.domain || null,
+          integrationUserConfigured: Boolean(data.integrationUserConfigured),
         });
       })
       .catch(() => {
-        setApiStatus({configured: false, domain: null});
+        setApiStatus({configured: false, domain: null, integrationUserConfigured: false});
       });
   }, [isOpen]);
 
@@ -70,12 +82,19 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
     setSyncing(true);
     setErrorMsg(null);
     try {
-      const res = await authorizedFetch('/api/freshservice/tickets');
+      const params = new URLSearchParams();
+      if (selectedDepartment && selectedDepartment !== 'All') {
+        params.set('department', selectedDepartment);
+      }
+      params.set('refresh', '1');
+      const res = await authorizedFetch(`/api/freshservice/tickets?${params.toString()}`);
       const rawText = await res.text();
       let data: {
         error?: string;
         domain?: string;
         syncedAt?: string;
+        cached?: boolean;
+        selectedDepartment?: string;
         tickets?: TicketRecord[];
         departments?: string[];
       } | null = null;
@@ -93,11 +112,15 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
       if (!Array.isArray(data.tickets) || data.tickets.length === 0) {
         throw new Error('Connected to Freshservice, but no tickets were returned.');
       }
+      const scopeLabel =
+        data.selectedDepartment && data.selectedDepartment !== 'All'
+          ? data.selectedDepartment
+          : 'All depts';
       onLoadTickets(
         data.tickets,
         {
           kind: 'freshservice_api',
-          label: `Live Sync (${data.domain})`,
+          label: `Live Sync (${data.domain} · ${scopeLabel}${data.cached ? ' · cached' : ''})`,
           syncedAt: data.syncedAt || new Date().toISOString(),
           ticketCount: data.tickets.length,
           domain: data.domain,
@@ -239,9 +262,9 @@ export const DataImportModal: React.FC<DataImportModalProps> = ({
                 2. Direct Freshservice API Sync (Server-Side)
               </h3>
               <p className="text-xs text-md-on-surface-variant mt-0.5">
-                {apiStatus.configured
-                  ? `Server configured for ${apiStatus.domain}`
-                  : 'Set FRESHSERVICE_DOMAIN and FRESHSERVICE_API_KEY in AI Studio Secrets to enable live API sync.'}
+                {apiStatus.configured && apiStatus.integrationUserConfigured
+                  ? `Server configured with Freshservice integration user account for ${apiStatus.domain}`
+                  : 'Set FRESHSERVICE_DOMAIN and FRESHSERVICE_INTEGRATION_USER_API_KEY in AI Studio Secrets to enable live API sync.'}
               </p>
             </div>
             <button
