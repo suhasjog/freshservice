@@ -1,4 +1,4 @@
-export const DEFAULT_FRESHSERVICE_DOMAIN = 'cccfpd.freshservice.com';
+export const DEFAULT_FRESHSERVICE_DOMAIN = '';
 
 export function normalizeFreshserviceHost(rawDomain?: string | null): string | null {
   if (!rawDomain) return null;
@@ -21,7 +21,7 @@ export function normalizeFreshserviceHost(rawDomain?: string | null): string | n
   cleaned = cleaned.trim();
   if (!cleaned) return null;
 
-  // Bare subdomain like "cccfpd" -> "cccfpd.freshservice.com"
+  // Bare subdomain like "yourcompany" -> "yourcompany.freshservice.com"
   if (!cleaned.includes('.')) {
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(cleaned)) {
       return null;
@@ -29,7 +29,7 @@ export function normalizeFreshserviceHost(rawDomain?: string | null): string | n
     return `${cleaned}.freshservice.com`;
   }
 
-  // Full hostname (e.g., "cccfpd.freshservice.com" or custom support domain)
+  // Full hostname (e.g., "yourcompany.freshservice.com" or custom support domain)
   if (
     !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
       cleaned
@@ -48,6 +48,7 @@ export function buildFreshserviceTicketUrl(
   const cleanId = Math.trunc(ticketId);
   if (cleanId <= 0) return null;
 
-  const host = normalizeFreshserviceHost(domain) ?? DEFAULT_FRESHSERVICE_DOMAIN;
+  const host = normalizeFreshserviceHost(domain);
+  if (!host) return null;
   return `https://${host}/a/tickets/${cleanId}`;
 }

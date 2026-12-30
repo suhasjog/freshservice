@@ -779,7 +779,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 https://
                 {normalizeFreshserviceHost(
                   detectedFreshserviceDomain || settings.freshserviceDomain
-                ) || DEFAULT_FRESHSERVICE_DOMAIN}
+                ) || 'yourcompany.freshservice.com'}
                 /a/tickets/&lt;id&gt;
               </span>
               .
@@ -794,7 +794,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   freshserviceDomain: e.target.value,
                 })
               }
-              placeholder={detectedFreshserviceDomain || DEFAULT_FRESHSERVICE_DOMAIN}
+              placeholder={detectedFreshserviceDomain || DEFAULT_FRESHSERVICE_DOMAIN || 'yourcompany.freshservice.com'}
               className="w-full px-3 py-1.5 text-xs font-mono bg-md-surface-lowest border border-md-outline-variant rounded-xl text-md-on-surface focus-visible:outline-2 focus-visible:outline-md-primary"
             />
           </div>
